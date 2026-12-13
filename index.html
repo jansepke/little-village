@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#eef3e5" />
+    <title>Little Village</title>
+    <meta name="description" content="A little meadow, a helping hand, and a village beginning to grow." />
+  </head>
+  <body>
+    <main id="app">
+      <section class="game-area" aria-label="Village meadow">
+        <div id="game"></div>
+        <button id="remove-building" class="round-button" type="button" aria-label="Remove selected building" title="Remove selected building" hidden>🗑</button>
+      </section>
+      <header class="brand"><span class="brand-mark" aria-hidden="true">✿</span><h1>Little Village</h1></header>
+      <div class="camera-controls" role="group" aria-label="Map controls">
+        <button id="zoom-out" class="round-button" aria-label="Zoom out" title="Zoom out">−</button>
+        <button id="zoom-in" class="round-button" aria-label="Zoom in" title="Zoom in">+</button>
+        <button id="fit" class="round-button" aria-label="Fit meadow in view" title="Fit meadow in view">⌖</button>
+        <button id="pause" class="round-button" aria-label="Pause game" title="Pause">Ⅱ</button>
+        <button id="restart" class="round-button" aria-label="Start a fresh meadow" title="Start a fresh meadow">↻</button>
+      </div>
+      <section class="village-needs" aria-label="Villager needs">
+        <div class="need-counters">
+          <span id="need-homes" role="img" aria-label="Housing. No villagers yet."><span class="need-icon" aria-hidden="true"><svg aria-hidden="true" viewBox="0 0 72 64"><path d="M12 31 36 13l24 18v27H12Z" fill="#f7e7c4" stroke="#755b40" stroke-width="3"/><path d="m7 31 29-22 29 22-7 6-22-17-22 17Z" fill="#739ba6" stroke="#506f79" stroke-width="3"/><path d="M28 40h14v18H28Z" fill="#ad7450"/><path d="M17 37h8v9h-8ZM46 37h8v9h-8Z" fill="#b7d5c7"/></svg></span><span class="need-value" aria-hidden="true" hidden></span></span>
+          <span id="need-bread" role="img" aria-label="Bread. No villagers yet." hidden><span class="need-icon" aria-hidden="true">🍞</span><span class="need-value" aria-hidden="true" hidden></span></span>
+          <span id="need-juice" role="img" aria-label="Juice. No villagers yet." hidden><span class="need-icon" aria-hidden="true">🧃</span><span class="need-value" aria-hidden="true" hidden></span></span>
+          <span id="need-play" role="img" aria-label="Playground. No villagers yet."><span class="need-icon" aria-hidden="true">🛝</span><span class="need-value" aria-hidden="true" hidden></span></span>
+          <span id="need-flowers" role="img" aria-label="Flowers. No villagers yet." hidden><span class="need-icon" aria-hidden="true">🌷</span><span class="need-value" aria-hidden="true" hidden></span></span>
+        </div>
+        <p id="save-warning" role="status" hidden></p>
+      </section>
+      <nav id="building-menu" class="building-menu" aria-label="Buildings">
+        <button id="build-hut" class="build-card" aria-pressed="false"><span class="hut-icon" aria-hidden="true"><svg viewBox="0 0 72 64"><path d="M14 24v24m20-17v25m22-32v24" fill="none" stroke="#8f704b" stroke-width="4"/><path d="m9 23 25-14 28 14-26 15Z" fill="#87916c" stroke="#687351" stroke-width="3"/><path d="m40 43 15-8m-15 16 15-8m-15 0 15-8" stroke="#927047" stroke-width="8" stroke-linecap="round"/><g fill="#e1bd7e" stroke="#997449" stroke-width="1.5"><ellipse cx="40" cy="43" rx="4" ry="4"/><ellipse cx="40" cy="51" rx="4" ry="4"/><ellipse cx="47" cy="39" rx="4" ry="4"/></g><path d="M16 49h15v9H16Z" fill="#a47a4e"/><ellipse cx="23.5" cy="49" rx="8" ry="4" fill="#e5c48c" stroke="#997449" stroke-width="1.5"/><path d="m23 47 7-17" stroke="#946638" stroke-width="3.5" stroke-linecap="round"/><path d="m28 29 8-2 5 8-10 1Z" fill="#a5b9b1" stroke="#637970" stroke-width="1.5"/></svg></span><span><strong>Woodcutter</strong><small></small></span><span class="plus-badge" aria-hidden="true">+</span></button>
+        <button id="build-house" class="build-card" aria-pressed="false"><span class="hut-icon house-icon" aria-hidden="true"><svg viewBox="0 0 72 64"><path d="M12 31 36 13l24 18v27H12Z" fill="#f7e7c4" stroke="#755b40" stroke-width="3"/><path d="m7 31 29-22 29 22-7 6-22-17-22 17Z" fill="#739ba6" stroke="#506f79" stroke-width="3"/><path d="M28 40h14v18H28Z" fill="#ad7450"/><path d="M17 37h8v9h-8ZM46 37h8v9h-8Z" fill="#b7d5c7"/></svg></span><span><strong>House</strong><small>🪵 4</small></span><span class="plus-badge" aria-hidden="true">+</span></button>
+        <button id="build-farm" class="build-card" hidden aria-pressed="false"><span class="hut-icon farm-icon" aria-hidden="true"><svg viewBox="0 0 72 64"><path d="m9 37 28-14 27 14-28 15Z" fill="#b49760" stroke="#7e6947" stroke-width="2"/><path d="M22 41V18m14 26V14m14 25V18" stroke="#b99b45" stroke-width="3"/><path d="m22 28-7-6m7 1 7-6m7 10-7-6m7 1 7-6m7 12-7-6m7 1 7-6" stroke="#e7cc69" stroke-width="5" stroke-linecap="round"/></svg></span><span><strong>Farm</strong><small>🪵 4</small></span><span class="plus-badge" aria-hidden="true">+</span></button>
+        <button id="build-bakery" class="build-card" hidden aria-pressed="false"><span class="hut-icon bakery-icon" aria-hidden="true"><svg viewBox="0 0 72 64"><path d="M12 31 36 13l24 18v27H12Z" fill="#e9c895" stroke="#755b40" stroke-width="3"/><path d="m7 31 29-22 29 22-7 6-22-17-22 17Z" fill="#b87451" stroke="#755b40" stroke-width="3"/><path d="M24 58V43a12 12 0 0 1 24 0v15Z" fill="#885c45"/><ellipse cx="36" cy="48" rx="9" ry="5" fill="#e9b768"/></svg></span><span><strong>Bakery</strong><small>🪵 4</small></span><span class="plus-badge" aria-hidden="true">+</span></button>
+        <button id="build-playground" class="build-card" aria-pressed="false"><span class="hut-icon playground-icon" aria-hidden="true"><svg viewBox="0 0 72 64"><path d="m12 55 17-40 17 40m-17-40h24l13 40" fill="none" stroke="#aa8056" stroke-width="4" stroke-linecap="round"/><path d="M37 16v27h16V16" fill="none" stroke="#82734e" stroke-width="2"/><path d="M33 43h24v5H33Z" fill="#cd8462"/></svg></span><span><strong>Playground</strong><small>🪵 4</small></span><span class="plus-badge" aria-hidden="true">+</span></button>
+<button id="build-quarry" class="build-card" hidden aria-pressed="false"><span class="hut-icon quarry-icon" aria-hidden="true"><svg viewBox="0 0 72 64"><path d="m9 49 8-26 22-13 19 16 7 24-31 12Z" fill="#aebbad" stroke="#748a7f" stroke-width="3"/><path d="m10 48 25-16 4-22m-4 22 29 17" fill="none" stroke="#d4dcc8" stroke-width="3"/><path d="m38 55 15-33m-10-3 12 4 8 12" fill="none" stroke="#6c857a" stroke-width="4"/></svg></span><span><strong>Quarry</strong><small>🪵 4</small></span></button>
+<button id="build-orchard" class="build-card" hidden aria-pressed="false"><span class="hut-icon orchard-icon" aria-hidden="true"><svg viewBox="0 0 72 64"><path d="M23 55V28m27 27V29" stroke="#9b7849" stroke-width="5"/><circle cx="23" cy="23" r="17" fill="#94af6b"/><circle cx="49" cy="28" r="16" fill="#7d9f60"/><g fill="#d9674d"><circle cx="14" cy="25" r="4"/><circle cx="27" cy="15" r="4"/><circle cx="32" cy="29" r="4"/><circle cx="45" cy="23" r="4"/><circle cx="55" cy="32" r="4"/></g><path d="m10 56 26 7 27-9" stroke="#a5b199" stroke-width="4" fill="none"/></svg></span><span><strong>Apple orchard</strong><small>🪵 4 · 🪨 2</small></span></button>
+<button id="build-press" class="build-card" hidden aria-pressed="false"><span class="hut-icon press-icon" aria-hidden="true"><svg viewBox="0 0 72 64"><path d="M16 51V15h36v36" fill="none" stroke="#94704c" stroke-width="5"/><path d="M34 9v31m-13-28h26" fill="none" stroke="#a5ac91" stroke-width="4"/><path d="M18 38h33l-4 20H22Z" fill="#c7a270" stroke="#8f6d48" stroke-width="2"/><g fill="#d9674d"><circle cx="25" cy="38" r="5"/><circle cx="36" cy="35" r="5"/><circle cx="46" cy="39" r="5"/></g><path d="M57 47v15h9V47Z" fill="#e6ad52" stroke="#9fa96f" stroke-width="2"/></svg></span><span><strong>Juice press</strong><small>🪵 4 · 🪨 4</small></span></button>
+        <button id="build-garden" class="build-card" hidden aria-pressed="false"><span class="hut-icon garden-icon" aria-hidden="true">🌷</span><span><strong>Flower garden</strong><small>🪵 4</small></span></button>
+      </nav>
+    </main>
+    <dialog id="restart-dialog"><h2>A fresh little beginning?</h2><p>This will replace your saved village with a fresh meadow.</p><div class="dialog-actions"><button id="cancel-restart">Keep playing</button><button id="confirm-restart">Start fresh</button></div></dialog>
+    <dialog id="remove-dialog" aria-labelledby="remove-title"><h2 id="remove-title"></h2><p id="remove-details"></p><form method="dialog" class="dialog-actions"><button value="cancel" autofocus>Keep it</button><button value="remove">Remove</button></form></dialog>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

@@ -1,0 +1,360 @@
+import Phaser from 'phaser';
+
+type Brush = CanvasRenderingContext2D;
+// All building textures use (90, 150) as the centre of their ground footprint.
+export const HUT_ORIGIN_Y = 150 / 200;
+function shape(c: Brush, points: number[][], fill: string, stroke = '#5a6244', width = 1.7) {
+  c.beginPath(); points.forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y)); c.closePath();
+  c.fillStyle = fill; c.fill(); c.strokeStyle = stroke; c.lineWidth = width; c.lineJoin = 'round'; c.stroke();
+}
+function oval(c: Brush, x: number, y: number, rx: number, ry: number, fill: string) {
+  c.fillStyle = fill; c.beginPath(); c.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); c.fill();
+}
+function line(c: Brush, points: number[][], colour: string, width = 2) {
+  c.beginPath(); points.forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y)); c.strokeStyle = colour; c.lineWidth = width; c.lineCap = 'round'; c.lineJoin = 'round'; c.stroke();
+}
+
+function chimney(c: Brush, x: number, y: number, height: number) {
+  const top = y - height;
+  const outline = '#88644d';
+  shape(c, [[x, y], [x + 7, y + 3.5], [x + 7, top + 3.5], [x, top]], '#bd9071', outline, 1);
+  shape(c, [[x + 7, y + 3.5], [x + 13, y - 2], [x + 13, top + .5], [x + 7, top + 3.5]], '#9f735b', outline, 1);
+  shape(c, [[x, top], [x + 7, top + 3.5], [x + 13, top + .5], [x + 6, top - 3]], '#e2b79a', outline, 1);
+  shape(c, [[x + 3, top], [x + 7, top + 2], [x + 10, top + .5], [x + 6, top - 1.5]], '#705043', outline, .6);
+  line(c, [[x + 1, top + 7], [x + 7, top + 10], [x + 12, top + 7.5]], '#a27860', .9);
+}
+
+export function makeArt(scene: Phaser.Scene) {
+  function texture(key: string, paint: (c: Brush) => void, w = 180, h = 200) {
+    const canvas = document.createElement('canvas'); canvas.width = w * 2; canvas.height = h * 2;
+    const c = canvas.getContext('2d')!; c.scale(2, 2); paint(c); scene.textures.addCanvas(key, canvas);
+  }
+  for (let variant=0;variant<3;variant++) texture(`mountain-${variant}`, c => {
+    const peak=76-variant*9;
+    shape(c,[[55,150],[67,113],[86,peak],[103,111],[125,150],[91,167]],'#9baba1','#788c80');
+    shape(c,[[86,peak],[103,111],[125,150],[91,167],[94,124]],'#7d938b','#788c80');
+    shape(c,[[76,99-variant*6],[86,peak],[95,99-variant*5],[86,95-variant*4]],'#dce2d1','#a9b6a7',1);
+    line(c,[[66,141],[78,133],[83,115]],'#c4cdb7',2);
+    oval(c,70,154,8,4,'#b6bd9b'); oval(c,111,153,6,3,'#9eaf88');
+  });
+  texture('hut', c => {
+    // An open timber shelter, stacked logs and an axe distinguish this workplace.
+    shape(c, [[90, 134], [122, 150], [90, 166], [58, 150]], '#b5a677', '#a19668', 1);
+    shape(c, [[84, 124], [111, 112], [111, 143], [84, 157]], '#b49465', '#806444');
+    for (let i = 0; i < 4; i++) line(c, [[85, 131 + i * 7], [110, 119 + i * 7]], '#8b704c', 1.4);
+    // The low, mossy roof leaves an open front instead of a house door/window.
+    shape(c, [[57, 114], [83, 100], [115, 115], [86, 130]], '#87916c', '#687351');
+    shape(c, [[57, 114], [86, 130], [86, 135], [57, 119]], '#a2a27a', '#687351');
+    for (let i = 1; i < 5; i++) line(c, [[57 + i * 6, 114 - i * 3], [86 + i * 6, 130 - i * 3]], '#b7b58a', 1.1);
+    line(c, [[61, 119], [61, 146]], '#967347', 4);
+    line(c, [[85, 133], [85, 159]], '#967347', 4);
+    line(c, [[111, 117], [111, 145]], '#967347', 4);
+    // Oversized log ends read clearly at the default camera zoom.
+    for (const [x, y] of [[95, 145], [105, 140], [99, 136]]) {
+      line(c, [[x, y], [x + 13, y - 6.5]], '#8b643e', 7);
+      oval(c, x, y, 4, 3.5, '#e2bf84'); oval(c, x, y, 1.5, 1.3, '#bd955e');
+    }
+    shape(c, [[65, 149], [79, 149], [80, 157], [64, 157]], '#a37b4c', '#806444', 1);
+    oval(c, 72, 149, 8, 4, '#e8cb95');
+    line(c, [[71, 148], [78, 132]], '#91653d', 3);
+    shape(c, [[76, 132], [83, 128], [88, 135], [79, 137]], '#a8bcb2', '#60786e', 1.2);
+    line(c, [[88, 159], [91, 161]], '#c6ac75', 2);
+  });
+  for (const lit of [false, true]) texture(lit ? 'house-lit' : 'house', c => {
+    shape(c, [[90, 134], [122, 150], [90, 166], [58, 150]], '#c7b888', '#a19668', 1);
+    shape(c, [[62, 116], [90, 130], [90, 164], [62, 150]], '#f5e4be', '#957951');
+    shape(c, [[90, 130], [118, 116], [118, 150], [90, 164]], '#e7d2a5', '#957951');
+    shape(c, [[90, 130], [118, 116], [104, 98]], '#f5e4be', '#957951');
+    shape(c, [[90, 100], [121, 116], [104, 98], [76, 84]], '#64848f', '#506b76');
+    shape(c, [[59, 116], [90, 132], [104, 98], [76, 84]], '#83a5ae', '#506b76');
+    for (let i = 1; i < 4; i++) line(c, [[59 + i * 4.25, 116 - i * 8], [90 + i * 3.5, 132 - i * 8.5]], '#587b8480', 1);
+    chimney(c, 86, 102, 14);
+    shape(c, [[72, 133], [83, 138.5], [83, 160.5], [72, 155]], '#ab7652', '#846346', 1.2);
+    oval(c, 80, 150, 1, 1, '#e7c780');
+    shape(c, [[100, 132], [112, 126], [112, 140], [100, 146]], lit ? '#ffd777' : '#b7d5c7', '#846346', 1.2);
+    line(c, [[106, 129], [106, 143]], '#fff2d7', 1.5);
+    line(c, [[100, 139], [112, 133]], '#fff2d7', 1.5);
+    line(c, [[99, 147], [113, 140]], '#ab7652', 3);
+    oval(c, 66, 149, 6, 3, '#91a965');
+    for (const [x, y] of [[64, 147], [68, 149], [109, 143]]) oval(c, x, y, 1.5, 1.5, '#d28a79');
+    line(c, [[75, 158], [84, 162.5]], '#d6c596', 2);
+  });
+  for (const [stage, height, colour] of [
+    ['empty', 0, '#739854'], ['sprouts', 4, '#7ba45c'], ['growing', 8, '#a6b267'], ['ripe', 12, '#dfba53'],
+  ] as const) texture(`farm-${stage}`, c => {
+    shape(c, [[90, 134], [122, 150], [90, 166], [58, 150]], '#c1a76c', '#9c8152', 1);
+    shape(c, [[90, 137], [116, 150], [90, 163], [64, 150]], '#a38557', '#9c8152', 1);
+    for (const u of [-.6, -.2, .2, .6]) {
+      line(c, [[90 + (u + .75) * 21, 150 + (u - .75) * 10.5], [90 + (u - .75) * 21, 150 + (u + .75) * 10.5]], '#826a46', 1);
+      for (const v of [-.6, -.2, .2, .6]) {
+        const x = 90 + (u - v) * 21, y = 150 + (u + v) * 10.5;
+        if (!height) continue;
+        line(c, [[x, y], [x, y - height]], colour, 1.6);
+        for (let i = 1; i <= (stage === 'ripe' ? 3 : 1); i++) {
+          line(c, [[x, y - height + i * 2], [x - 2.5, y - height + i * 2 - 2], [x, y - height + i * 2], [x + 2.5, y - height + i * 2 - 2]], colour, 1.7);
+        }
+      }
+    }
+    // A low fence and a grain sack stay within the one-tile footprint.
+    for (const [x, y] of [[60, 150], [76, 158], [90, 165]]) line(c, [[x, y], [x, y - 7]], '#967b52', 2);
+    line(c, [[60, 146], [90, 161]], '#c5ad79', 1.5);
+    oval(c, 114, 150, 3.5, 3, '#d2bd87'); line(c, [[112, 147], [116, 147]], '#9f8557', 1);
+  });
+  for (const lit of [false, true]) texture(lit ? 'bakery-baking' : 'bakery', c => {
+    shape(c, [[90, 134], [122, 150], [90, 166], [58, 150]], '#c5ac7b', '#9a835b', 1);
+    shape(c, [[62, 116], [90, 130], [90, 164], [62, 150]], '#e4bd8b', '#926d4c');
+    shape(c, [[90, 130], [118, 116], [118, 150], [90, 164]], '#cca57c', '#926d4c');
+    shape(c, [[90, 130], [118, 116], [104, 98]], '#e4bd8b', '#926d4c');
+    shape(c, [[90, 100], [121, 116], [104, 98], [76, 84]], '#a66346', '#85553b');
+    shape(c, [[59, 116], [90, 132], [104, 98], [76, 84]], '#c38359', '#85553b');
+    chimney(c, 87, 102, 21);
+    shape(c, [[68, 136], [84, 144], [84, 160], [68, 152]], '#80593d', '#926d4c', 1);
+    oval(c, 76, 140, 7.5, 7, '#80593d');
+    shape(c, [[71, 140], [81, 145], [81, 156], [71, 151]], lit ? '#efb34e' : '#544637', '#80593d', 1);
+    if (lit) { oval(c, 76, 150, 3, 5, '#ffd875'); oval(c, 94, 76, 4, 3, '#fff5da70'); oval(c, 96, 69, 5, 4, '#fff5da50'); }
+    shape(c, [[101, 131], [112, 125.5], [112, 139.5], [101, 145]], lit ? '#f3d895' : '#abd0c1', '#926d4c', 1);
+    line(c, [[100, 148], [117, 139.5]], '#a77c51', 3);
+    for (let i = 0; i < 3; i++) {
+      oval(c, 104 + i * 4, 144 - i * 2, 3, 2, '#e3b569');
+      line(c, [[103 + i * 4, 142 - i * 2], [104 + i * 4, 144 - i * 2]], '#fff0bc', 1);
+    }
+    oval(c, 63, 150, 3, 2, '#cfb280');
+  });
+  texture('playground', c => {
+    shape(c, [[90, 134], [122, 150], [90, 166], [58, 150]], '#e4d3a0', '#a19668', 1);
+    line(c, [[66, 147], [78, 115], [91, 158]], '#a97e50', 3);
+    line(c, [[94, 135], [105, 104], [117, 147]], '#a97e50', 3);
+    line(c, [[78, 115], [105, 104]], '#b98856', 4);
+    line(c, [[86, 113], [87, 141], [102, 135], [101, 107]], '#776c4b', 1.5);
+    shape(c, [[83, 142], [99, 135], [105, 138], [89, 146]], '#ce805f', '#9c664c', 1);
+    oval(c, 76, 154, 7, 3, '#b5c47f'); oval(c, 108, 151, 5, 3, '#d7a46c');
+  });
+  texture('quarry', c => {
+    shape(c, [[90, 134], [122, 150], [90, 166], [58, 150]], '#b8b8a2', '#8d9685', 1);
+    shape(c, [[63, 144], [69, 122], [89, 114], [105, 125], [116, 145], [91, 156]], '#aebbad', '#748a7f');
+    shape(c, [[63, 144], [89, 132], [89, 114], [69, 122]], '#c5cec0', '#899b8b');
+    shape(c, [[89, 132], [105, 125], [116, 145], [91, 156]], '#94a89a', '#748a7f');
+    line(c, [[74, 133], [86, 127], [90, 128]], '#e0e3cf', 2);
+    for (const [x,y] of [[78,151],[92,158],[105,151]]) shape(c, [[x-5,y],[x-3,y-6],[x+3,y-7],[x+6,y-1],[x+1,y+3]], '#d5d9c8', '#899b8b', 1);
+    line(c, [[107, 139], [114, 121]], '#a17c4c', 3);
+    line(c, [[108, 119], [114, 121], [119, 128]], '#657c76', 3);
+  });
+  for (const ripe of [false, true]) texture(ripe ? 'orchard-ripe' : 'orchard-growing', c => {
+    shape(c, [[90, 134], [122, 150], [90, 166], [58, 150]], '#b7c68c', '#8c9f6f', 1);
+    for (const [x,y] of [[78,144],[103,144],[90,155]]) {
+      line(c, [[x,y], [x,y-28]], '#9b7849', 4);
+      oval(c, x, y-31, 15, 17, '#7c9f61'); oval(c, x-5, y-38, 12, 11, '#a8bf77');
+      for (const [dx,dy] of [[-8,-26],[5,-37],[8,-22]]) {
+        oval(c,x+dx,y+dy,ripe ? 3.6 : 2.1,ripe ? 3.8 : 2.1,ripe ? '#d7634d' : '#f1dfbd');
+        if (ripe) line(c, [[x+dx,y+dy-3],[x+dx+1,y+dy-5]], '#7a7447', 1);
+      }
+    }
+    line(c, [[62,151],[89,164],[118,150]], '#9ca78e', 4);
+    for (const [x,y] of [[67,153],[80,159],[99,159],[112,153]]) line(c, [[x-3,y],[x+3,y-2]], '#d5d6bf', 2);
+  });
+  for (const working of [false, true]) texture(working ? 'press-working' : 'press', c => {
+    shape(c, [[90,134],[122,150],[90,166],[58,150]], '#c6c6ae', '#929e8b', 1);
+    shape(c, [[64,124],[87,135],[87,158],[64,147]], '#edcea2', '#94704c');
+    shape(c, [[87,135],[108,124],[108,147],[87,158]], '#d5b27f', '#94704c');
+    shape(c, [[60,123],[83,105],[112,122],[87,138]], '#bb7156', '#8c5b43');
+    line(c, [[95,134],[95,115],[115,125],[115,147]], '#8e6945', 3);
+    line(c, [[105,121],[105,142]], '#9fa68d', 2);
+    line(c, [[97,124],[112,117]], '#96714c', 3);
+    oval(c,105,144,9,5,'#9f7248');
+    shape(c, [[96,142],[96,151],[105,156],[114,151],[114,142]], '#c7a270', '#8f6d48', 1);
+    for (let i=0;i<3;i++) oval(c,101+i*4,143-i%2*3,3,3,'#d9674d');
+    for (const x of [75,82]) {
+      shape(c, [[x-2,151],[x-2,141],[x,138],[x+2,141],[x+2,151]], '#d5d7ad', '#8b9d7a', 1);
+      shape(c, [[x-1,149],[x-1,144],[x+1,144],[x+1,149]], '#e3aa52', '#d5a558', .5);
+    }
+    if (working) line(c, [[112,150],[117,154]], '#e8b555', 2);
+  });
+  texture('station', c => {
+    shape(c, [[90, 134], [122, 150], [90, 166], [58, 150]], '#d4c298', '#a19668', 1);
+    shape(c, [[69, 128], [90, 138], [90, 157], [69, 147]], '#f0dfb5', '#846346');
+    shape(c, [[90, 138], [111, 127], [111, 147], [90, 157]], '#d9c696', '#846346');
+    shape(c, [[65, 126], [85, 111], [115, 125], [93, 141]], '#6e9994', '#506f69');
+    shape(c, [[96, 136], [105, 131], [105, 150], [96, 155]], '#8c6b4c');
+    oval(c, 80, 133, 4, 4, '#fff9e6'); line(c, [[80, 130], [80, 133], [82, 134]], '#715d46', 1);
+    line(c, [[63, 151], [63, 130]], '#917852', 2);
+    shape(c, [[54, 128], [72, 128], [72, 136], [54, 136]], '#f8eac3', '#917852', 1);
+    line(c, [[58, 132], [68, 132]], '#698975', 2);
+  });
+  for (const up of [false,true]) for (const engine of [true,false]) texture(`${engine ? 'engine' : 'carriage'}-${up ? 'up' : 'down'}`, c => {
+    const p = (a:number,b:number,z:number):number[] => [90+a+(up ? b : -b),150+((up ? -a : a)+b)/2-z];
+    const box = (a0:number,a1:number,b0:number,b1:number,z0:number,z1:number,colour:string) => {
+      const faces = [
+        [p(a0,b0,z0),p(a1,b0,z0),p(a1,b0,z1),p(a0,b0,z1)],
+        [p(a0,b1,z0),p(a1,b1,z0),p(a1,b1,z1),p(a0,b1,z1)],
+        [p(a0,b0,z0),p(a0,b1,z0),p(a0,b1,z1),p(a0,b0,z1)],
+        [p(a1,b0,z0),p(a1,b1,z0),p(a1,b1,z1),p(a1,b0,z1)],
+      ].sort((a,b)=>a.reduce((s,p)=>s+p[1],0)-b.reduce((s,p)=>s+p[1],0));
+      for (const face of faces) shape(c,face,colour,'#637768',1);
+      shape(c,[p(a0,b0,z1),p(a1,b0,z1),p(a1,b1,z1),p(a0,b1,z1)],'#b9bea0','#637768',1);
+    };
+    oval(c,90,154,37,10,'#45563c25');
+    for (const a of [-20,19]) for (const b of [-12,12]) { const q=p(a,b,3); oval(c,q[0],q[1],5,7,'#5e6957'); oval(c,q[0],q[1],2,3,'#d6bb7c'); }
+    box(-27,27,-11,11,7,17,engine ? '#749b88' : '#cd9d70');
+    if (engine) {
+      box(-24,-5,-10,10,17,39,'#91b6a3');
+      for (const b of [-10,10]) shape(c,[p(-21,b,24),p(-9,b,24),p(-9,b,34),p(-21,b,34)],'#d9e6c2','#637768',1);
+      box(-27,-2,-13,13,39,42,'#cbac77');
+      box(-1,23,-9,9,17,29,'#a9bba0');
+      const chimney=p(15,0,29), top=p(15,0,45);
+      line(c,[chimney,top],'#577064',7); oval(c,top[0],top[1],5,3,'#748b76');
+      oval(c,top[0]+2,top[1]-12,6,4,'#fffdf1b0'); oval(c,top[0]+5,top[1]-23,9,6,'#fffdf175');
+      const lamp=p(27,0,22); oval(c,lamp[0],lamp[1],3,4,'#ffe6a1');
+    } else {
+      box(-26,26,-10,10,17,36,'#e4c89a');
+      for (const b of [-10,10]) for (const a of [-20,-5,10]) shape(c,[p(a,b,23),p(a+10,b,23),p(a+10,b,32),p(a,b,32)],'#add1bc','#8d8060',1);
+      box(-29,29,-13,13,36,40,'#7f9a89');
+    }
+  });
+  for (const planted of [false, true]) texture(planted ? 'garden' : 'site-garden', c => {
+    shape(c, [[90, 133], [122, 150], [90, 167], [58, 150]], '#b6a273', '#9d8b63', 1);
+    shape(c, [[90, 138], [114, 150], [90, 162], [66, 150]], planted ? '#819653' : '#9a7951', '#82734b', 1);
+    const flowers = [[75, 148], [87, 144], [99, 145], [83, 155], [96, 155], [106, 151]];
+    flowers.forEach(([x, y], i) => {
+      if (!planted) { oval(c, x, y, 3, 1.5, '#795b3f'); return; }
+      const top = y - 10 - (i % 3) * 2;
+      line(c, [[x, y], [x, top], [x + 4, top + 5]], '#586e3d', 1.5);
+      const petal = ['#e87983', '#ecd262', '#b69bce'][i % 3];
+      for (const [dx, dy] of [[-2,0],[2,0],[0,-2],[0,2]]) oval(c, x + dx, top + dy, 2.6, 2.4, petal);
+      oval(c, x, top, 1.5, 1.5, '#f6e5ad');
+    });
+  });
+  for (const kind of ['farm', 'orchard']) texture(`site-${kind}`, c => {
+    shape(c, [[90, 135], [120, 150], [90, 165], [60, 150]], '#b49a67', '#988053', 1);
+    if (kind === 'farm') {
+      for (const [x, y] of [[72, 150], [80, 146], [88, 142], [96, 140]]) {
+        line(c, [[x, y], [x + 19, y + 9.5]], '#8b704b', 2);
+        line(c, [[x, y + 2], [x + 19, y + 11.5]], '#c9ac75', 1.5);
+      }
+    } else {
+      for (const [x, y] of [[76, 149], [95, 145], [92, 158]]) {
+        oval(c, x, y, 7, 3, '#826849');
+        line(c, [[x + 2, y], [x + 2, y - 9]], '#a27a4d', 2);
+        line(c, [[x + 2, y - 9], [x + 7, y - 7], [x + 2, y - 5]], '#e7cc88', 2);
+      }
+    }
+    line(c, [[105, 154], [112, 142]], '#97714b', 2);
+    shape(c, [[102, 153], [108, 155], [106, 159], [102, 158]], '#a9b5a3', '#768979', 1);
+  });
+  texture('site', c => {
+    shape(c, [[90, 134], [122, 150], [90, 166], [58, 150]], '#ccb982', '#9b895a', 1);
+    line(c, [[62, 150], [62, 116], [90, 130], [118, 116], [118, 150]], '#a98458', 3);
+    line(c, [[90, 130], [90, 164]], '#a98458', 3);
+    line(c, [[62, 116], [76, 93], [104, 107], [90, 130]], '#b5976b', 2.5);
+    line(c, [[76, 93], [90, 102], [118, 116], [104, 107]], '#b5976b', 2.5);
+    line(c, [[75, 153], [87, 159]], '#856744', 3);
+    line(c, [[77, 151], [89, 157]], '#c69e66', 3);
+    oval(c, 108, 151, 5, 2.5, '#bd9560');
+  });
+  texture('tree-trunk', c => {
+    oval(c, 90, 171, 32, 10, '#50644020');
+    shape(c, [[86, 130], [94, 129], [97, 172], [86, 174]], '#a78557', '#806c44');
+    line(c, [[91, 151], [111, 127]], '#96774e', 5);
+    line(c, [[85, 163], [82, 172]], '#7e9254', 2);
+    oval(c, 70, 169, 4, 2, '#839b59');
+  });
+  for (let variant = 0; variant < 3; variant++) texture(`tree-${variant}`, c => {
+    // Compact foliage leaves more of the neighbouring tiles visible.
+    c.translate(90, 171); c.scale(.82, .78); c.translate(-90, -171);
+    const palettes = [['#719753', '#87aa62', '#a3bb72'], ['#6b9360', '#83a873', '#a4be8a'], ['#73985c', '#91af64', '#b0c777']];
+    const p = palettes[variant];
+    for (const [x, y, r] of [[70, 115, 25], [109, 113, 29], [89, 88, 31], [73, 86, 23], [111, 90, 25]]) oval(c, x, y, r, r * .88, p[0]);
+    oval(c, 73, 105, 25, 24, p[1]); oval(c, 103, 92, 29, 28, p[1]); oval(c, 86, 72, 21, 18, p[2]);
+    oval(c, 66, 92, 14, 16, p[2]); oval(c, 116, 86, 11, 15, p[2]);
+    oval(c, 108, 118, 14, 10, p[0]);
+  });
+  texture('stump', c => {
+    oval(c, 90, 173, 22, 6, '#50644019');
+    shape(c, [[80, 163], [101, 164], [104, 175], [78, 175]], '#94774e', '#846b46');
+    oval(c, 91, 163, 12, 5, '#d9bd81');
+    c.strokeStyle = '#a68c5d'; c.lineWidth = 1; c.beginPath(); c.ellipse(91, 163, 7, 2.5, 0, 0, Math.PI * 2); c.stroke();
+    line(c, [[107, 173], [110, 166]], '#819557', 2); oval(c, 114, 167, 5, 2, '#91aa63');
+  });
+  for (let variant = 0; variant < 3; variant++) texture(`worker-${variant}`, c => {
+    oval(c, 32, 62, 12, 4, '#45563c30');
+    line(c, [[28, 48], [27, 60]], '#625641', 5); line(c, [[36, 48], [38, 60]], '#625641', 5);
+    shape(c, [[24, 32], [38, 32], [42, 49], [22, 49]], ['#7f9e9f', '#c68b72', '#9c9b69'][variant], '#536e70', 1.2);
+    line(c, [[24, 36], [18, 46]], '#e9bd8c', 5); line(c, [[38, 36], [45, 44]], '#e9bd8c', 5);
+    oval(c, 32, 24, 10, 11, '#edc59b'); oval(c, 41, 26, 3, 3, '#edc59b');
+    oval(c, 29, 16, 10, 7, '#81623f');
+    oval(c, 32, 14, 16, 4, '#d5af68'); shape(c, [[22, 13], [25, 5], [37, 5], [42, 13]], '#e1bd7a', '#a48c59', 1);
+    oval(c, 36, 23, 1.3, 1.5, '#4b5141'); line(c, [[35, 29], [39, 28]], '#b18a69', 1);
+    line(c, [[25, 37], [38, 37]], '#b6ccba', 2);
+  }, 64, 72);
+  texture('logs', c => {
+    for (let i = 0; i < 3; i++) {
+      line(c, [[8, 20 + i * 5], [28, 10 + i * 5]], '#8f6a40', 6);
+      oval(c, 8, 20 + i * 5, 3.5, 3, '#e2bf82'); oval(c, 8, 20 + i * 5, 1.3, 1.3, '#b89561');
+    }
+  }, 40, 40);
+  texture('wheat-sack', c => {
+    shape(c, [[10, 32], [7, 16], [14, 10], [26, 12], [31, 29], [25, 35]], '#d9c28b', '#9e8553', 1.2);
+    line(c, [[12, 14], [25, 15]], '#a48756', 2);
+    line(c, [[20, 29], [19, 19]], '#b48d3f', 1.5);
+    line(c, [[19, 24], [15, 21], [19, 24], [23, 20]], '#b48d3f', 1.5);
+  }, 40, 40);
+  texture('bread-basket', c => {
+    oval(c, 19, 18, 15, 9, '#966a43');
+    shape(c, [[6, 19], [32, 19], [28, 32], [10, 32]], '#be9360', '#8a6945', 1);
+    for (let i = 0; i < 3; i++) {
+      oval(c, 11 + i * 8, 17, 5, 6, '#e3af60');
+      line(c, [[9 + i * 8, 14], [12 + i * 8, 16]], '#ffdfa0', 1.5);
+    }
+    line(c, [[12, 23], [12, 30], [19, 30], [19, 23], [26, 23], [26, 30]], '#d5b280', 1);
+  }, 40, 40);
+  texture('seed-bag', c => {
+    oval(c, 23, 24, 9, 11, '#ceae74'); line(c, [[19, 15], [26, 15]], '#95784a', 2);
+    for (const [x, y] of [[10, 28], [7, 33], [14, 36]]) oval(c, x, y, 1.5, 1, '#e5c264');
+  }, 44, 44);
+  texture('sickle', c => {
+    line(c, [[13, 35], [25, 19]], '#a77c49', 4);
+    c.beginPath(); c.arc(20, 14, 11, -.8, 2.3); c.strokeStyle = '#a8b7aa'; c.lineWidth = 3; c.stroke();
+  }, 44, 44);
+  texture('baking-paddle', c => {
+    line(c, [[10, 37], [24, 18]], '#a77c49', 3);
+    oval(c, 28, 14, 9, 6, '#c9a477'); oval(c, 28, 12, 5, 3, '#e3b569');
+  }, 44, 44);
+  texture('tool', c => {
+    line(c, [[12, 34], [29, 10]], '#a77c49', 4);
+    shape(c, [[21, 11], [30, 5], [37, 10], [29, 18]], '#a4b5ad', '#61776e', 1.5);
+  }, 44, 44);
+  texture('stones', c => {
+    for (const [x,y] of [[12,24],[25,23],[19,15]]) shape(c, [[x-7,y],[x-4,y-7],[x+3,y-8],[x+7,y-1],[x+2,y+5]], '#c4cec0', '#7e9688', 1.2);
+  },40,40);
+  texture('apple-basket', c => {
+    shape(c,[[6,19],[33,19],[29,33],[10,33]],'#be9360','#8a6945',1);
+    for (const [x,y] of [[12,19],[25,19],[19,13]]) { oval(c,x,y,5,5,'#d9674d'); line(c,[[x,y-4],[x+1,y-7]],'#78844a',1.5); }
+  },40,40);
+  texture('juice-crate', c => {
+    for (const x of [12,25]) {
+      shape(c,[[x-5,29],[x-5,13],[x-2,9],[x-2,5],[x+2,5],[x+2,9],[x+5,13],[x+5,29]],'#c8d4a3','#7f986d',1);
+      shape(c,[[x-3,27],[x-3,17],[x+3,17],[x+3,27]],'#e6ad52','#cba557',.7);
+    }
+    line(c,[[5,29],[31,29]],'#b48c59',4);
+  },40,40);
+  texture('pickaxe', c => {
+    line(c,[[12,36],[28,12]],'#a77c49',4);
+    line(c,[[16,9],[28,12],[36,24]],'#8ba298',4);
+  },44,44);
+  texture('heart', c => {
+    c.beginPath();
+    c.moveTo(12, 22);
+    c.bezierCurveTo(9, 19, 2, 14, 2, 8);
+    c.bezierCurveTo(2, 1, 9, 0, 12, 6);
+    c.bezierCurveTo(15, 0, 22, 1, 22, 8);
+    c.bezierCurveTo(22, 14, 15, 19, 12, 22);
+    c.closePath();
+    c.fillStyle = '#cb6058'; c.fill();
+    c.strokeStyle = '#fff9e8'; c.lineWidth = 2; c.stroke();
+  }, 24, 24);
+  texture('flower', c => {
+    line(c, [[14, 29], [14, 14]], '#739557', 2);
+    oval(c, 18, 23, 4, 2, '#95af70');
+    for (let i = 0; i < 5; i++) oval(c, 14 + Math.cos(i * Math.PI * 2 / 5) * 4, 13 + Math.sin(i * Math.PI * 2 / 5) * 4, 3, 3, '#e7c67e');
+    oval(c, 14, 13, 2.5, 2.5, '#b6944f');
+  }, 30, 34);
+}
