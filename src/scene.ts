@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { HUT_ORIGIN_Y, makeArt } from './art';
 import { LocalSave } from './save';
 import { railLength, railSample } from './railway';
-import { flowerVisits, removeBuilding, homeDoorSeconds, activeWorkers, allWorkers, needs, stationTile, trainStop, trainArrivalSeconds, trainDepartureSeconds, advance, availableBuildings, BUILDINGS, carriedResource, createWorld, isEmpty, placeBuilding, RULES, type BuildingKind, type Point, type World } from './simulation';
+import { fishMeals, isWater, walkableEdge, flowerVisits, removeBuilding, homeDoorSeconds, activeWorkers, allWorkers, needs, stationTile, trainStop, trainArrivalSeconds, trainDepartureSeconds, advance, availableBuildings, BUILDINGS, carriedResource, createWorld, isEmpty, placeBuilding, RULES, type BuildingKind, type Point, type World } from './simulation';
 
 const TW = 88, TH = 44;
 const project = (p: Point) => new Phaser.Math.Vector2((p.x - p.y) * TW / 2, (p.x + p.y) * TH / 2);
@@ -10,6 +10,7 @@ const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as 
 
 export class VillageScene extends Phaser.Scene {
   world: World = createWorld({ villageLife: true });
+  private scenery: Phaser.GameObjects.GameObject[] = [];
   private terrain!: Phaser.GameObjects.Graphics;
   private highlight!: Phaser.GameObjects.Graphics;
   private people: { person: Phaser.GameObjects.Image; cargo: Phaser.GameObjects.Image; tool: Phaser.GameObjects.Image; activity: Phaser.GameObjects.Text; heart: Phaser.GameObjects.Image }[] = [];
@@ -42,20 +43,7 @@ export class VillageScene extends Phaser.Scene {
     makeArt(this);
     this.terrain = this.add.graphics().setDepth(-1000);
     this.highlight = this.add.graphics().setDepth(1000);
-    this.drawMeadow();
-    for (const tree of this.world.trees) {
-      const p = project({ x: tree.tile.x + .5, y: tree.tile.y + .5 });
-      this.trunks.set(tree.id, this.add.image(p.x, p.y, 'tree-trunk').setOrigin(.5, .85).setScale(.5).setDepth(p.y));
-      const image = this.add.image(p.x, p.y, `tree-${tree.id % 3}`).setOrigin(.5, .85).setScale(.5).setDepth(p.y);
-      this.trees.set(tree.id, image);
-    }
-    for (const mountain of this.world.mountains) {
-      const p = project({x:mountain.tile.x+.5,y:mountain.tile.y+.5});
-      this.mountains.set(mountain.id, this.add.image(p.x,p.y,`mountain-${mountain.variant}`).setOrigin(.5,HUT_ORIGIN_Y).setScale(.5).setDepth(p.y));
-    }
-    const tile = stationTile(this.world);
-    const station = project({ x: tile.x + .5, y: tile.y + .5 });
-    this.add.image(station.x, station.y, 'station').setOrigin(.5, HUT_ORIGIN_Y).setScale(.5).setDepth(station.y);
+    this.drawTerrain();
     this.train = ['engine', 'carriage'].map(texture => this.add.image(0, 0, `${texture}-down`).setOrigin(.5, HUT_ORIGIN_Y).setScale(.5));
     this.scale.on('resize', () => this.fitCamera());
     this.fitCamera();
@@ -153,6 +141,31 @@ export class VillageScene extends Phaser.Scene {
     warning.hidden = this.autosave.warning === null;
   }
 
+  private drawTerrain() {
+    this.terrain.clear();
+    for (const map of [this.trunks,this.trees,this.mountains]) {
+      for (const image of map.values()) image.destroy();
+      map.clear();
+    }
+    for (const object of [...this.scenery,...this.clouds]) object.destroy();
+    this.scenery = [];
+    this.clouds = [];
+    this.drawMeadow();
+    for (const tree of this.world.trees) {
+      const p = project({ x: tree.tile.x + .5, y: tree.tile.y + .5 });
+      this.trunks.set(tree.id, this.add.image(p.x, p.y, 'tree-trunk').setOrigin(.5, .85).setScale(.5).setDepth(p.y));
+      const image = this.add.image(p.x, p.y, `tree-${tree.id % 3}`).setOrigin(.5, .85).setScale(.5).setDepth(p.y);
+      this.trees.set(tree.id, image);
+    }
+    for (const mountain of this.world.mountains) {
+      const p = project({x:mountain.tile.x+.5,y:mountain.tile.y+.5});
+      this.mountains.set(mountain.id, this.add.image(p.x,p.y,`mountain-${mountain.variant}`).setOrigin(.5,HUT_ORIGIN_Y).setScale(.5).setDepth(p.y));
+    }
+    const tile = stationTile(this.world);
+    const station = project({ x: tile.x + .5, y: tile.y + .5 });
+    this.scenery.push(this.add.image(station.x, station.y, 'station').setOrigin(.5, HUT_ORIGIN_Y).setScale(.5).setDepth(station.y));
+  }
+
   private drawMeadow() {
     const g = this.terrain, n = this.world.size;
     const diamond = [project({ x: 0, y: 0 }), project({ x: n, y: 0 }), project({ x: n, y: n }), project({ x: 0, y: n })];
@@ -162,6 +175,14 @@ export class VillageScene extends Phaser.Scene {
     g.fillStyle(0x84965f); g.fillPoints([bottom, right, new Phaser.Math.Vector2(right.x, right.y + 18), new Phaser.Math.Vector2(bottom.x, bottom.y + 18)], true);
     for (let x = 0; x < n; x++) for (let y = 0; y < n; y++) {
       const corners = [project({ x, y }), project({ x: x + 1, y }), project({ x: x + 1, y: y + 1 }), project({ x, y: y + 1 })];
+      if (isWater(this.world, {x,y})) {
+        g.fillStyle(0x82bdc1); g.fillPoints(corners,true);
+        const centre = project({x:x+.5,y:y+.5});
+        g.lineStyle(2, 0xd4f2df, .75);
+        g.lineBetween(centre.x-15, centre.y-2, centre.x-1, centre.y-2);
+        g.lineBetween(centre.x+2, centre.y+7, centre.x+15, centre.y+7);
+        continue;
+      }
       const colours = [0xb8ce8d, 0xb2c987, 0xbacf91, 0xb5cc89];
       g.fillStyle(colours[(x * 3 + y * 7) % colours.length]); g.fillPoints(corners, true);
       // Tiny deterministic tufts and wildflowers: no external artwork or fonts.
@@ -172,9 +193,12 @@ export class VillageScene extends Phaser.Scene {
     }
     // Each shared tile edge is drawn just once. Buildings never cover this lattice.
     g.lineStyle(5, 0xe3d7a6, .82);
-    for (let i = 0; i <= n; i++) {
-      const a = project({ x: i, y: 0 }), b = project({ x: i, y: n }); g.lineBetween(a.x, a.y, b.x, b.y);
-      const c = project({ x: 0, y: i }), d = project({ x: n, y: i }); g.lineBetween(c.x, c.y, d.x, d.y);
+    for (let i = 0; i <= n; i++) for (let j = 0; j < n; j++) {
+      for (const [a,b] of [[{x:i,y:j},{x:i,y:j+1}],[{x:j,y:i},{x:j+1,y:i}]]) {
+        if (!walkableEdge(this.world,a,b)) continue;
+        const start = project(a), end = project(b);
+        g.lineBetween(start.x,start.y,end.x,end.y);
+      }
     }
     const length = railLength(n);
     const railPoint = (distance:number, offset:number) => {
@@ -198,8 +222,9 @@ export class VillageScene extends Phaser.Scene {
     const platform = project({ x: stationTile(this.world).x + .5, y: n + .1 });
     g.fillStyle(0xd5c8a3); g.fillEllipse(platform.x, platform.y, 52, 17);
     for (const tile of [{ x: 0, y: 4 }, { x: 3, y: 1 }, { x: 8, y: 5 }, { x: 5, y: 8 }, { x: 4, y: 6 }]) {
+      if (isWater(this.world,tile)) continue;
       const p = project({ x: tile.x + .5, y: tile.y + .5 });
-      this.add.image(p.x + 7, p.y, 'flower').setScale(.42).setOrigin(.5, .88).setDepth(p.y);
+      this.scenery.push(this.add.image(p.x + 7, p.y, 'flower').setScale(.42).setOrigin(.5, .88).setDepth(p.y));
     }
     for (const [x, y, size] of [[-310, -35, 50], [320, 120, 35]]) {
       const cloud = this.add.graphics({ x, y }).setDepth(-1100).setAlpha(.55);
@@ -290,8 +315,10 @@ export class VillageScene extends Phaser.Scene {
       const baking = activeWorkers(this.world).some(w => w.job?.buildingId === hut.id && w.phase === 'baking');
       const texture = hut.kind === 'house' && occupiedHomes.has(hut.id) ? 'house-lit' : hut.kind === 'orchard' ? (hut.crop === 'ripe' ? 'orchard-ripe' : 'orchard-growing') : hut.kind === 'press' && activeWorkers(this.world).some(w => w.job?.buildingId === hut.id && w.phase === 'pressing') ? 'press-working' : hut.kind === 'woodcutter' ? 'hut' : hut.kind === 'farm' ? farmTexture : hut.kind === 'bakery' && baking ? 'bakery-baking' : hut.kind;
       this.buildings.get(hut.id)!.setTexture(hut.built ? texture : ['farm', 'orchard', 'garden'].includes(hut.kind) ? `site-${hut.kind}` : 'site');
-      this.badges.get(hut.id)!.setText(hut.built ? hut.kind === 'house' ? `☻ ${allWorkers(this.world).filter(w => w.homeId === hut.id && w.settled).length}/2${this.world.train.trips >= 2 ? ` · 🍞 ${hut.bread}` : ''}${this.world.train.trips >= 3 ? ` · 🧃 ${hut.juice}` : ''}`
+      this.badges.get(hut.id)!.setText(hut.built ? hut.kind === 'house' ? `☻ ${allWorkers(this.world).filter(w => w.homeId === hut.id && w.settled).length}/2`
         : ['playground', 'garden'].includes(hut.kind) ? '' : hut.kind === 'quarry' ? `🪨 ${hut.stone}/${RULES.stoneCapacity}` : hut.kind === 'orchard' ? `🍎 ${hut.apples}/${RULES.appleCapacity}` : hut.kind === 'press' ? `🍎 ${hut.apples} · 🧃 ${hut.juice}/${RULES.juiceCapacity}`
+        : hut.kind === 'fishing-hut' ? `🐟 ${hut.fish}/${RULES.fishCapacity}`
+        : hut.kind === 'fish-kitchen' ? `🐟 ${hut.fish} · 🌾 ${hut.wheat} · 🍽️ ${hut.fingers}/${RULES.fingersCapacity}`
         : hut.kind === 'farm' ? `🌾 ${hut.wheat} / ${RULES.wheatCapacity}` : hut.kind === 'bakery' ? `🌾 ${hut.wheat} · 🍞 ${hut.bread}/${RULES.breadCapacity}` : `🪵 ${hut.wood} / ${hut.capacity}`
         : hut.progress ? '🔨' : hut.cost ? `🪵 ${hut.materials}/${hut.cost}${hut.stoneCost ? ` · 🪨 ${hut.stoneMaterials}/${hut.stoneCost}` : ''}` : '⌛');
       this.badges.get(hut.id)!.setVisible(!['playground', 'garden'].includes(hut.kind) || !hut.built);
@@ -323,6 +350,7 @@ export class VillageScene extends Phaser.Scene {
 
   private reset() {
     this.world = createWorld({ villageLife: true }); this.selected = null;
+    this.drawTerrain();
     for (const images of this.people) for (const object of Object.values(images)) object.destroy();
     this.people = [];
     for (const map of [this.buildings, this.badges, this.progress]) { for (const object of map.values()) object.destroy(); map.clear(); }
@@ -341,6 +369,7 @@ export class VillageScene extends Phaser.Scene {
       ['need-bread', n.bread, 'have eaten bread'],
       ['need-play', n.play, 'have visited the playground'],
       ['need-juice', n.juice, 'have drunk juice'],
+      ['need-fingers', fishMeals(this.world), 'have eaten fish fingers'],
       ['need-flowers', flowerVisits(this.world), 'have visited the flower garden'],
     ] as const;
     for (const [id, count, description] of indicators) {
@@ -356,6 +385,7 @@ export class VillageScene extends Phaser.Scene {
       badge.setAttribute('aria-label', badge.title);
     }
     $('need-bread').hidden = !n.breadRequired;
+    $('need-fingers').hidden = this.world.train.trips < 5;
     $('need-flowers').hidden = this.world.train.trips < 4;
     $('need-juice').hidden = !n.juiceRequired;
     const available = availableBuildings(this.world);
@@ -424,12 +454,12 @@ export class VillageScene extends Phaser.Scene {
       images.person.setPosition(p.x, p.y + bounce).setDepth(p.y + 3);
       const next = worker.route[0]; if (next) images.person.setFlipX(project(next).x < p.x);
       const resource = carriedResource(this.world, worker);
-      images.cargo.setTexture(resource === 'wood' ? 'logs' : resource === 'wheat' ? 'wheat-sack' : resource === 'stone' ? 'stones' : resource === 'apples' ? 'apple-basket' : resource === 'juice' ? 'juice-crate' : 'bread-basket');
+      images.cargo.setTexture(resource === 'wood' ? 'logs' : resource === 'wheat' ? 'wheat-sack' : resource === 'stone' ? 'stones' : resource === 'apples' ? 'apple-basket' : resource === 'juice' ? 'juice-crate' : resource === 'fish' ? 'fish-cargo' : 'bread-basket');
       images.cargo.setVisible(worker.carried > 0).setPosition(p.x + 9, p.y - 13 + bounce).setDepth(p.y + 4);
-      const working = ['building', 'chopping', 'sowing', 'harvesting', 'baking', 'mining', 'picking', 'pressing'].includes(worker.phase);
-      images.tool.setTexture(worker.phase === 'mining' ? 'pickaxe' : worker.phase === 'picking' ? 'apple-basket' : worker.phase === 'pressing' ? 'tool' : worker.phase === 'sowing' ? 'seed-bag' : worker.phase === 'harvesting' ? 'sickle' : worker.phase === 'baking' ? 'baking-paddle' : 'tool');
+      const working = ['building', 'chopping', 'sowing', 'harvesting', 'baking', 'mining', 'picking', 'pressing', 'fishing', 'cooking-fish'].includes(worker.phase);
+      images.tool.setTexture(worker.phase === 'fishing' ? 'fishing-rod' : worker.phase === 'cooking-fish' ? 'baking-paddle' : worker.phase === 'mining' ? 'pickaxe' : worker.phase === 'picking' ? 'apple-basket' : worker.phase === 'pressing' ? 'tool' : worker.phase === 'sowing' ? 'seed-bag' : worker.phase === 'harvesting' ? 'sickle' : worker.phase === 'baking' ? 'baking-paddle' : 'tool');
       images.tool.setVisible(working).setPosition(p.x + 10, p.y - 16).setDepth(p.y + 4).setRotation(Math.sin(this.world.time * 10 + i) * .55);
-      const activity = worker.phase === 'eating' ? '🍞' : worker.phase === 'moving-in' ? '🏠' : worker.phase === 'drinking' ? '🧃' : worker.phase === 'admiring-flowers' ? '🌷' : '';
+      const activity = worker.phase === 'eating' ? '🍞' : worker.phase === 'moving-in' ? '🏠' : worker.phase === 'drinking' ? '🧃' : worker.phase === 'admiring-flowers' ? '🌷' : worker.phase === 'eating-fingers' ? '🍽️' : '';
       images.activity.setText(activity).setVisible(Boolean(activity)).setPosition(p.x, p.y - 65).setDepth(1200);
       const enjoyingPlay = worker.phase === 'playing' || (worker.lastPlay !== null && this.world.time - worker.lastPlay < 3);
       images.heart.setVisible(enjoyingPlay && !resting).setPosition(p.x, p.y - 65)

@@ -1,7 +1,7 @@
-import { BUILDINGS, addRockyTerrain, expandMap, trainArrivalSeconds, trainDepartureSeconds, RULES, type World, type Job, type Worker } from './simulation';
+import { BUILDINGS, addLake, addRockyTerrain, expandMap, trainArrivalSeconds, trainDepartureSeconds, RULES, type World, type Job, type Worker } from './simulation';
 
 export const SAVE_KEY = 'little-village.autosave';
-export const SAVE_VERSION = 3;
+export const SAVE_VERSION = 4;
 export interface SavedGame {
   world: World;
   paused: boolean;
@@ -13,34 +13,38 @@ const number = (v: unknown): v is number => typeof v === 'number' && Number.isFi
 const positive = (v: unknown): v is number => number(v) && v >= 0;
 const integer = (v: unknown): v is number => positive(v) && Number.isInteger(v);
 const nullableId = (v: unknown) => v === null || integer(v);
-const kinds = ['build', 'gather', 'sow', 'harvest', 'bake', 'supply', 'move-in', 'eat', 'play', 'mine', 'pick', 'press', 'juice-supply', 'drink', 'visit-garden'];
-const phases = ['idle', 'walking-home', 'resting', 'leaving-home', 'to-site', 'building', 'to-tree', 'chopping', 'to-hut', 'to-source', 'collecting', 'to-deliver', 'to-work', 'sowing', 'harvesting', 'baking', 'moving-in', 'eating', 'playing', 'mining', 'to-mountain', 'stone-return', 'picking', 'pressing', 'drinking', 'admiring-flowers'];
+const kinds = ['build', 'gather', 'sow', 'harvest', 'bake', 'supply', 'move-in', 'eat', 'play', 'mine', 'pick', 'press', 'juice-supply', 'drink', 'visit-garden', 'fish', 'cook-fish', 'eat-fingers'];
+const phases = ['idle', 'walking-home', 'resting', 'leaving-home', 'to-site', 'building', 'to-tree', 'chopping', 'to-hut', 'to-source', 'collecting', 'to-deliver', 'to-work', 'sowing', 'harvesting', 'baking', 'moving-in', 'eating', 'playing', 'mining', 'to-mountain', 'stone-return', 'picking', 'pressing', 'drinking', 'admiring-flowers', 'to-shore', 'fishing', 'fish-return', 'cooking-fish', 'eating-fingers'];
 
 /** Validate both shape and references before the renderer or simulation sees a save. */
 function validWorld(value: unknown): value is World {
-  if (!record(value) || ![9, 19].includes(value.size) || value.villageLife !== true || !integer(value.nextId)) return false;
+  if (!record(value) || ![9, 13, 19, 23].includes(value.size) || value.villageLife !== true || !integer(value.nextId)) return false;
   const w = value;
   if (!['time', 'delivered', 'harvestedWheat', 'bakedBread', 'deliveredBread', 'eatenBread', 'minedStone', 'pickedApples', 'pressedJuice', 'drunkJuice'].every(k => positive(w[k]))) return false;
   if (!Array.isArray(w.buildings) || w.buildings.length > w.size * w.size || !Array.isArray(w.trees) || w.trees.length > w.size * w.size
     || !Array.isArray(w.queue) || w.queue.length > 2 * w.size * w.size || !Array.isArray(w.residents) || w.residents.length > RULES.maxTrainTrips * 3 - 1) return false;
-  if (w.salvage !== undefined && (!record(w.salvage) || !Object.entries(w.salvage).every(([key, amount]) => ['wood','stone','wheat','bread','apples','juice'].includes(key) && integer(amount)))) return false;
+  if (w.salvage !== undefined && (!record(w.salvage) || !Object.entries(w.salvage).every(([key, amount]) => ['wood','stone','wheat','bread','apples','juice','fish'].includes(key) && integer(amount)))) return false;
   const point = (p: unknown, tile = false): boolean => record(p) && positive(p.x) && positive(p.y)
     && p.x <= (tile ? w.size - 1 : w.size) && p.y <= (tile ? w.size - 1 : w.size) && (tile ? Number.isInteger(p.x) && Number.isInteger(p.y) : Number.isInteger(p.x) || Number.isInteger(p.y));
+  if (!Array.isArray(w.lakes) || w.lakes.length > 5 || !w.lakes.every(tile => point(tile,true))) return false;
   if (!point(w.station, true) || !Array.isArray(w.mountains) || w.mountains.length > w.size*w.size || !w.mountains.every(m => record(m) && integer(m.id) && point(m.tile,true) && integer(m.variant) && m.variant < 3)) return false;
   if (!w.buildings.every(b => record(b) && integer(b.id) && point(b.tile, true) && Object.hasOwn(BUILDINGS, b.kind)
     && typeof b.built === 'boolean' && positive(b.progress) && b.progress <= 1
-    && ['wood', 'reservedWood', 'capacity', 'cost', 'materials', 'wheat', 'reservedWheat', 'bread', 'reservedBread', 'stone', 'reservedStone', 'stoneCost', 'stoneMaterials', 'apples', 'reservedApples', 'juice', 'reservedJuice'].every(k => integer(b[k]))
+    && ['wood', 'reservedWood', 'capacity', 'cost', 'materials', 'wheat', 'reservedWheat', 'bread', 'reservedBread', 'stone', 'reservedStone', 'stoneCost', 'stoneMaterials', 'apples', 'reservedApples', 'juice', 'reservedJuice', 'fish', 'reservedFish', 'fingers', 'reservedFingers'].every(k => integer(b[k]))
+    && b.reservedFish <= b.fish && b.reservedFingers <= b.fingers
     && b.materials <= b.cost && b.reservedWood <= b.wood && b.reservedWheat <= b.wheat && b.reservedBread <= b.bread && b.stoneMaterials <= b.stoneCost && b.reservedStone <= b.stone && b.reservedApples <= b.apples && b.reservedJuice <= b.juice
     && ['empty', 'growing', 'ripe'].includes(b.crop) && positive(b.growth))) return false;
   if (!w.trees.every(t => record(t) && integer(t.id) && point(t.tile, true) && positive(t.regrow) && nullableId(t.reservedBy))) return false;
   const buildingIds = new Set(w.buildings.map(b => b.id));
   const treeIds = new Set(w.trees.map(t => t.id));
-  const job = (j: unknown): j is Job => record(j) && integer(j.id) && kinds.includes(j.kind) && buildingIds.has(j.buildingId)
+  const job = (j: unknown): j is Job => record(j) && integer(j.id) && kinds.includes(j.kind)
+    && (j.kind !== 'fish' || point(j.shore,true) && w.lakes.some((tile: World["lakes"][number]) => j.shore.x >= tile.x && j.shore.x <= tile.x+1 && j.shore.y >= tile.y && j.shore.y <= tile.y+1)) && buildingIds.has(j.buildingId)
     && (j.mountainId === undefined || w.mountains.some((m: World['mountains'][number]) => m.id === j.mountainId)) && nullableId(j.treeId) && (j.kind !== 'gather' || treeIds.has(j.treeId)) && Array.isArray(j.transfers) && j.transfers.length <= w.size * w.size
-    && j.transfers.every(t => record(t) && buildingIds.has(t.sourceId) && integer(t.amount) && t.amount > 0 && integer(t.collected) && t.collected <= t.amount && (t.resource === undefined || ['wood','wheat','bread','stone','apples','juice'].includes(t.resource)));
-  const worker = (v: unknown): v is Worker => record(v) && point(v.position) && Array.isArray(v.route) && v.route.length <= w.size * 2 + 2
+    && j.transfers.every(t => record(t) && buildingIds.has(t.sourceId) && integer(t.amount) && t.amount > 0 && integer(t.collected) && t.collected <= t.amount && (t.resource === undefined || ['wood','wheat','bread','stone','apples','juice','fish'].includes(t.resource)));
+  const worker = (v: unknown): v is Worker => record(v) && point(v.position) && Array.isArray(v.route) && v.route.length <= w.size * 2 + 12
     && v.route.every(p => point(p, true) || record(p) && integer(p.x) && integer(p.y) && p.x <= w.size && p.y <= w.size)
-    && (v.cargo === null || ['wood','wheat','bread','stone','apples','juice'].includes(v.cargo))
+    && (v.cargo === null || ['wood','wheat','bread','stone','apples','juice','fish'].includes(v.cargo))
+    && (v.lastFingers === undefined || positive(v.lastFingers))
     && (v.lastDrink === null || positive(v.lastDrink))
     && phases.includes(v.phase) && positive(v.elapsed) && integer(v.carried) && nullableId(v.homeId)
     && (v.homeId === null || w.buildings.some((b: World['buildings'][number]) => b.id === v.homeId && b.kind === 'house' && b.built))
@@ -53,6 +57,7 @@ function validWorld(value: unknown): value is World {
   const ids = [...w.mountains.map(m => m.id), ...w.trees.map(t => t.id), ...w.buildings.map(b => b.id), ...jobs.map(j => j.id)];
   if (new Set(ids).size !== ids.length || ids.some(id => id >= w.nextId)) return false;
   const tiles = [...w.buildings, ...w.trees, ...w.mountains, ...(w.villageLife ? [{tile:w.station}] : [])].map(b => `${b.tile.x},${b.tile.y}`);
+  tiles.push(...w.lakes.map(tile => `${tile.x},${tile.y}`));
   if (new Set(tiles).size !== tiles.length) return false;
   if (w.trees.some(t => t.reservedBy !== null && !jobs.some(j => j.id === t.reservedBy && j.kind === 'gather' && j.treeId === t.id))) return false;
   const train = w.train;
@@ -68,6 +73,12 @@ export function decodeSave(raw: string): SavedGame | null {
     const view = data.view;
     if (!record(view) || !number(view.zoom) || !record(view.pan) || !number(view.pan.x) || !number(view.pan.y)) return null;
     const legacyVersion = data.version;
+    if ([1,2,3].includes(data.version)) {
+      const w = data.world;
+      if (!record(w) || !Array.isArray(w.buildings)) return null;
+      w.lakes = [];
+      for (const building of w.buildings) Object.assign(building, {fish:0,reservedFish:0,fingers:0,reservedFingers:0});
+    }
     if (data.version === 1) {
       if (view.zoom < .7 || view.zoom > 1.8) return null;
       // Expand the old meadow in place: retain buildings, people, IDs and in-flight goods.
@@ -99,6 +110,19 @@ export function decodeSave(raw: string): SavedGame | null {
       if (w.train.phase === 'departing') {
         const oldDuration = legacyVersion === 1 ? RULES.trainSeconds : (2*(w.size-1.4)+Math.PI*1.4/2-(4.5-.67)+3)/RULES.trainSpeed;
         w.train.elapsed *= trainDepartureSeconds(w)/oldDuration;
+      }
+      data.version = 3;
+    }
+    if (data.version === 3) {
+      const w = data.world;
+      if (!validWorld(w)) return null;
+      const previousSize = w.size;
+      const arrival = trainArrivalSeconds(w), departure = trainDepartureSeconds(w);
+      addLake(w);
+      if (w.size !== previousSize) {
+        view.pan.y += 22 * (w.size - previousSize);
+        if (w.train.phase === 'arriving') w.train.elapsed *= trainArrivalSeconds(w) / arrival;
+        if (w.train.phase === 'departing') w.train.elapsed *= trainDepartureSeconds(w) / departure;
       }
       data.version = SAVE_VERSION;
     }

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { activeWorkers, advance, availableBuildings, allWorkers, BUILDINGS, carriedResource, createWorld, flowerVisits, isEmpty, needs, placeBuilding, removeBuilding, RULES, stationTile, trainArrivalSeconds, trainDepartureSeconds, type BuildingKind, type Resource, type World } from './simulation';
+import { activeWorkers, advance, availableBuildings, allWorkers, BUILDINGS, carriedResource, createWorld, fishMeals, flowerVisits, isEmpty, walkableEdge, needs, placeBuilding, removeBuilding, RULES, stationTile, trainArrivalSeconds, trainDepartureSeconds, type BuildingKind, type Resource, type World } from './simulation';
 import { decodeSave, SAVE_VERSION } from './save';
 import { railLength, railSample, RAIL_RADIUS } from './railway';
 
@@ -99,7 +99,7 @@ test('bread gates the third group; juice begins only after that group arrives', 
 
 test('all six goods stay conserved and reservations stay exclusive with concurrent workers', () => {
   const w=juiceVillage();
-  const keys={wood:'reservedWood',stone:'reservedStone',wheat:'reservedWheat',bread:'reservedBread',apples:'reservedApples',juice:'reservedJuice'} as const;
+  const keys={wood:'reservedWood',stone:'reservedStone',wheat:'reservedWheat',bread:'reservedBread',apples:'reservedApples',juice:'reservedJuice',fish:'reservedFish'} as const;
   const snapshots=new Set<string>();
   for(let i=0;i<3200;i++) {
     advance(w,.25);
@@ -398,4 +398,91 @@ test('removing a home releases resting residents and lets them settle elsewhere'
   const next = placeBuilding(world, home.tile, 'house')!;
   Object.assign(next, { built: true, progress: 1, materials: next.cost });
   until(world, () => needs(world).homes === 2);
+});
+
+test('a version-three save on a full map gains a lake while retaining its village and railway', () => {
+  const world = createWorld({ villageLife: true });
+  world.lakes = [];
+  for (let x=0;x<world.size;x++) for (let y=0;y<world.size;y++) {
+    if (isEmpty(world,{x,y})) placeBuilding(world,{x,y},'house');
+  }
+  const old = JSON.parse(encoded(world));
+  old.version = 3;
+  delete old.world.lakes;
+  const upgraded = decodeSave(JSON.stringify(old));
+  assert.ok(upgraded);
+  const expanded=upgraded.world;
+  assert.equal(expanded.size,23);
+  assert.deepEqual(expanded.station,{x:world.station.x+4,y:world.station.y+4});
+  assert.equal(expanded.buildings.length,world.buildings.length);
+  assert.deepEqual(expanded.buildings.map(b=>b.tile),world.buildings.map(b=>({x:b.tile.x+4,y:b.tile.y+4})));
+  assert.equal(expanded.lakes.length,4);
+  assert.ok(expanded.lakes.every(tile=>!isEmpty(expanded,tile)));
+  assert.deepEqual(decodeSave(encoded(expanded))!.world,expanded);
+});
+
+test('the fifth wave requires flower visits and fish makes a round trip through the kitchen', () => {
+  const world=createWorld({villageLife:true});
+  until(world,()=>world.train.trips===1);
+  while (world.train.trips < 4) {
+    for (const worker of activeWorkers(world)) {
+      worker.settled=true;
+      worker.lastPlay=worker.lastMeal=worker.lastDrink=world.time;
+    }
+    const next=world.train.trips+1;
+    until(world,()=>world.train.trips===next,80);
+  }
+  for(const worker of activeWorkers(world)) {
+    worker.settled=true;
+    worker.lastPlay=worker.lastMeal=worker.lastDrink=world.time;
+  }
+  advance(world,35);
+  assert.equal(world.train.trips,4);
+  assert.equal(world.train.phase,'away');
+  assert.ok(!availableBuildings(world).includes('fishing-hut'));
+  for(const worker of activeWorkers(world)) worker.seenFlowers=true;
+  until(world,()=>world.train.trips===5,80);
+  assert.equal(activeWorkers(world).length,15);
+  assert.ok(availableBuildings(world).includes('fish-kitchen'));
+
+  const fishingHut=placeBuilding(world,{x:4,y:15},'fishing-hut')!;
+  const kitchen=placeBuilding(world,{x:5,y:15},'fish-kitchen')!;
+  const farm=placeBuilding(world,{x:6,y:16},'farm')!;
+  for(const building of [fishingHut,kitchen,farm]) Object.assign(building,{built:true,progress:1,materials:building.cost,stoneMaterials:building.stoneCost});
+  for(let i=0;i<2000 && !activeWorkers(world).some(w=>w.phase==='fish-return');i++) {
+    advance(world,.1);
+    for(const worker of activeWorkers(world)) {
+      assert.ok(worker.route.every((point,i)=>walkableEdge(world,i ? worker.route[i-1] : worker.position,point)));
+    }
+  }
+  assert.ok(activeWorkers(world).some(w=>w.phase==='fish-return' && w.cargo==='fish'));
+  assert.equal(fishingHut.fish,0);
+  assert.equal(fishMeals(world),0);
+  const restored=decodeSave(encoded(world));
+  assert.ok(restored);
+  until(restored.world,()=>fishMeals(restored.world)>0,160);
+  assert.ok(restored.world.buildings.every(b=>b.fish>=0 && b.reservedFish<=b.fish && b.fingers>=0 && b.reservedFingers<=b.fingers));
+});
+
+test('the lake upgrade leaves an ordinary village and its in-flight deliveries in place', () => {
+  const world = juiceVillage();
+  until(world, () => activeWorkers(world).some(w => w.phase === 'to-deliver'));
+  const old = JSON.parse(encoded(world));
+  old.version = 3;
+  delete old.world.lakes;
+  for (const building of old.world.buildings) {
+    for (const field of ['fish', 'reservedFish', 'fingers', 'reservedFingers']) delete building[field];
+  }
+
+  const loaded = decodeSave(JSON.stringify(old));
+  assert.ok(loaded);
+  assert.equal(loaded.world.size, world.size);
+  assert.deepEqual(loaded.world.buildings, world.buildings);
+  assert.deepEqual(loaded.world.queue, world.queue);
+  assert.deepEqual(allWorkers(loaded.world), allWorkers(world));
+  assert.ok(loaded.world.lakes.length > 0);
+  for (const worker of allWorkers(loaded.world)) {
+    assert.ok(worker.route.every((point, i) => walkableEdge(loaded.world, i ? worker.route[i-1] : worker.position, point)));
+  }
+  until(loaded.world, () => loaded.world.buildings.some(b => b.kind === 'house' && b.built), 160);
 });

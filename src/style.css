@@ -99,6 +99,7 @@ canvas { display:block; }
   overscroll-behavior:contain;
 }
 
+.building-menu[data-size="11"] { --columns:2; }
 @media (max-height: 955px) {
   .building-menu[data-size="8"], .building-menu[data-size="9"] { --columns:2; }
 }
@@ -196,7 +197,7 @@ dialog p {
   position:absolute;
   top:var(--hud-inset);
   right:var(--hud-inset);
-  width:min(420px, calc(100% - 176px));
+  width:min(475px, calc(100% - 176px));
   display:grid;
   justify-items:end;
   gap:5px;
