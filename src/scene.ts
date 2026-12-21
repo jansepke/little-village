@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { HUT_ORIGIN_Y, makeArt } from './art';
 import { LocalSave } from './save';
 import { railLength, railSample } from './railway';
-import { fishMeals, isWater, walkableEdge, flowerVisits, removeBuilding, homeDoorSeconds, activeWorkers, allWorkers, needs, stationTile, trainStop, trainArrivalSeconds, trainDepartureSeconds, advance, availableBuildings, BUILDINGS, carriedResource, createWorld, isEmpty, placeBuilding, RULES, type BuildingKind, type Point, type World } from './simulation';
+import { housingCapacity, fishMeals, isWater, walkableEdge, flowerVisits, removeBuilding, homeDoorSeconds, activeWorkers, allWorkers, needs, stationTile, trainStop, trainArrivalSeconds, trainDepartureSeconds, advance, availableBuildings, BUILDINGS, carriedResource, createWorld, isEmpty, placeBuilding, RULES, type BuildingKind, type Point, type World } from './simulation';
 
 const TW = 88, TH = 44;
 const project = (p: Point) => new Phaser.Math.Vector2((p.x - p.y) * TW / 2, (p.x + p.y) * TH / 2);
@@ -13,7 +13,7 @@ export class VillageScene extends Phaser.Scene {
   private scenery: Phaser.GameObjects.GameObject[] = [];
   private terrain!: Phaser.GameObjects.Graphics;
   private highlight!: Phaser.GameObjects.Graphics;
-  private people: { person: Phaser.GameObjects.Image; cargo: Phaser.GameObjects.Image; tool: Phaser.GameObjects.Image; activity: Phaser.GameObjects.Text; heart: Phaser.GameObjects.Image }[] = [];
+  private people: { person: Phaser.GameObjects.Image; cargo: Phaser.GameObjects.Image; fishMeal: Phaser.GameObjects.Image; tool: Phaser.GameObjects.Image; activity: Phaser.GameObjects.Text; heart: Phaser.GameObjects.Image }[] = [];
   private train: Phaser.GameObjects.Image[] = [];
   private trees = new Map<number, Phaser.GameObjects.Image>();
   private mountains = new Map<number, Phaser.GameObjects.Image>();
@@ -92,7 +92,7 @@ export class VillageScene extends Phaser.Scene {
       const name = BUILDINGS[building.kind].name.toLowerCase();
       $('remove-title').textContent = building.built ? `Remove this ${name}?` : `Cancel this ${name} site?`;
       $('remove-details').textContent = !building.built ? 'Delivered supplies will go back into storage as space opens up.'
-        : building.kind === 'house' ? 'Residents will look for another home. Materials and stored goods in this building will be lost.'
+        : housingCapacity(building.kind) ? 'Residents will look for another home. Materials and stored goods in this building will be lost.'
         : 'Materials and stored goods in this building will be lost.';
       removeDialog.returnValue = 'cancel';
       removeDialog.showModal();
@@ -313,19 +313,23 @@ export class VillageScene extends Phaser.Scene {
       }
       const farmTexture = hut.crop === 'ripe' ? 'farm-ripe' : hut.crop === 'growing' ? hut.growth < RULES.growSeconds / 2 ? 'farm-sprouts' : 'farm-growing' : 'farm-empty';
       const baking = activeWorkers(this.world).some(w => w.job?.buildingId === hut.id && w.phase === 'baking');
-      const texture = hut.kind === 'house' && occupiedHomes.has(hut.id) ? 'house-lit' : hut.kind === 'orchard' ? (hut.crop === 'ripe' ? 'orchard-ripe' : 'orchard-growing') : hut.kind === 'press' && activeWorkers(this.world).some(w => w.job?.buildingId === hut.id && w.phase === 'pressing') ? 'press-working' : hut.kind === 'woodcutter' ? 'hut' : hut.kind === 'farm' ? farmTexture : hut.kind === 'bakery' && baking ? 'bakery-baking' : hut.kind;
+      const homes = housingCapacity(hut.kind);
+      const texture = homes && occupiedHomes.has(hut.id) ? `${hut.kind}-lit` : hut.kind === 'sheep-pasture' && hut.crop === 'ripe' ? 'pasture-ripe' : hut.kind === 'orchard' ? (hut.crop === 'ripe' ? 'orchard-ripe' : 'orchard-growing') : hut.kind === 'press' && activeWorkers(this.world).some(w => w.job?.buildingId === hut.id && w.phase === 'pressing') ? 'press-working' : hut.kind === 'woodcutter' ? 'hut' : hut.kind === 'farm' ? farmTexture : hut.kind === 'bakery' && baking ? 'bakery-baking' : hut.kind;
       this.buildings.get(hut.id)!.setTexture(hut.built ? texture : ['farm', 'orchard', 'garden'].includes(hut.kind) ? `site-${hut.kind}` : 'site');
-      this.badges.get(hut.id)!.setText(hut.built ? hut.kind === 'house' ? `☻ ${allWorkers(this.world).filter(w => w.homeId === hut.id && w.settled).length}/2`
+      this.badges.get(hut.id)!.setText(hut.built ? homes ? `☻ ${allWorkers(this.world).filter(w => w.homeId === hut.id && w.settled).length}/${homes}`
         : ['playground', 'garden'].includes(hut.kind) ? '' : hut.kind === 'quarry' ? `🪨 ${hut.stone}/${RULES.stoneCapacity}` : hut.kind === 'orchard' ? `🍎 ${hut.apples}/${RULES.appleCapacity}` : hut.kind === 'press' ? `🍎 ${hut.apples} · 🧃 ${hut.juice}/${RULES.juiceCapacity}`
+        : hut.kind === 'sheep-pasture' ? '🐑'
+        : hut.kind === 'shepherd-house' ? `🧶 ${hut.wool}/${RULES.woolCapacity}`
+        : hut.kind === 'clothier' ? `🧶 ${hut.wool} · 👕 ${hut.clothes}/${RULES.clothesCapacity}`
         : hut.kind === 'fishing-hut' ? `🐟 ${hut.fish}/${RULES.fishCapacity}`
-        : hut.kind === 'fish-kitchen' ? `🐟 ${hut.fish} · 🌾 ${hut.wheat} · 🍽️ ${hut.fingers}/${RULES.fingersCapacity}`
+        : hut.kind === 'fish-kitchen' ? `🐟 ${hut.fish} · 🌾 ${hut.wheat} · 🥢 ${hut.fingers}/${RULES.fingersCapacity}`
         : hut.kind === 'farm' ? `🌾 ${hut.wheat} / ${RULES.wheatCapacity}` : hut.kind === 'bakery' ? `🌾 ${hut.wheat} · 🍞 ${hut.bread}/${RULES.breadCapacity}` : `🪵 ${hut.wood} / ${hut.capacity}`
         : hut.progress ? '🔨' : hut.cost ? `🪵 ${hut.materials}/${hut.cost}${hut.stoneCost ? ` · 🪨 ${hut.stoneMaterials}/${hut.stoneCost}` : ''}` : '⌛');
       this.badges.get(hut.id)!.setVisible(!['playground', 'garden'].includes(hut.kind) || !hut.built);
       const bar = this.progress.get(hut.id)!; bar.clear();
-      const growing = hut.built && (hut.kind === 'farm' || hut.kind === 'orchard') && hut.crop === 'growing';
+      const growing = hut.built && (['farm', 'orchard', 'sheep-pasture'].includes(hut.kind)) && hut.crop === 'growing';
       if (!hut.built || growing) {
-        const fraction = growing ? hut.growth / (hut.kind === 'orchard' ? RULES.fruitSeconds : RULES.growSeconds) : hut.progress;
+        const fraction = growing ? hut.growth / (hut.kind === 'orchard' ? RULES.fruitSeconds : hut.kind === 'sheep-pasture' ? RULES.fleeceSeconds : RULES.growSeconds) : hut.progress;
         bar.fillStyle(0xfff8e5); bar.fillRoundedRect(p.x - 22, p.y + 33, 44, 6, 3);
         if (fraction > 0) {
           bar.fillStyle(growing ? 0xb29a4c : 0x78945b);
@@ -364,11 +368,13 @@ export class VillageScene extends Phaser.Scene {
   private updateUI() {
     this.positionRemoveButton();
     const n = needs(this.world);
+    const workersWithClothes = activeWorkers(this.world).filter(worker => worker.clothed).length;
     const indicators = [
       ['need-homes', n.homes, 'have a home'],
       ['need-bread', n.bread, 'have eaten bread'],
       ['need-play', n.play, 'have visited the playground'],
       ['need-juice', n.juice, 'have drunk juice'],
+      ['need-clothes', workersWithClothes, 'have picked up clothes'],
       ['need-fingers', fishMeals(this.world), 'have eaten fish fingers'],
       ['need-flowers', flowerVisits(this.world), 'have visited the flower garden'],
     ] as const;
@@ -385,6 +391,7 @@ export class VillageScene extends Phaser.Scene {
       badge.setAttribute('aria-label', badge.title);
     }
     $('need-bread').hidden = !n.breadRequired;
+    $('need-clothes').hidden = this.world.train.trips < 6;
     $('need-fingers').hidden = this.world.train.trips < 5;
     $('need-flowers').hidden = this.world.train.trips < 4;
     $('need-juice').hidden = !n.juiceRequired;
@@ -431,6 +438,7 @@ export class VillageScene extends Phaser.Scene {
     workers.forEach((worker, i) => {
       if (!this.people[i]) this.people.push({
         person: this.add.image(0, 0, `worker-${i % 3}`).setOrigin(.5, .88).setScale(.48),
+        fishMeal: this.add.image(0, 0, 'fish-fingers').setScale(.36).setDepth(1200),
         cargo: this.add.image(0, 0, 'logs').setScale(.43),
         tool: this.add.image(0, 0, 'tool').setOrigin(.28, .8).setScale(.4),
         activity: this.add.text(0, 0, '', { fontSize: '14px', color: '#c45e53' }).setOrigin(.5, 1),
@@ -454,12 +462,13 @@ export class VillageScene extends Phaser.Scene {
       images.person.setPosition(p.x, p.y + bounce).setDepth(p.y + 3);
       const next = worker.route[0]; if (next) images.person.setFlipX(project(next).x < p.x);
       const resource = carriedResource(this.world, worker);
-      images.cargo.setTexture(resource === 'wood' ? 'logs' : resource === 'wheat' ? 'wheat-sack' : resource === 'stone' ? 'stones' : resource === 'apples' ? 'apple-basket' : resource === 'juice' ? 'juice-crate' : resource === 'fish' ? 'fish-cargo' : 'bread-basket');
+      images.cargo.setTexture(resource === 'wood' ? 'logs' : resource === 'wheat' ? 'wheat-sack' : resource === 'stone' ? 'stones' : resource === 'apples' ? 'apple-basket' : resource === 'juice' ? 'juice-crate' : resource === 'wool' ? 'wool-cargo' : resource === 'fish' ? 'fish-cargo' : 'bread-basket');
       images.cargo.setVisible(worker.carried > 0).setPosition(p.x + 9, p.y - 13 + bounce).setDepth(p.y + 4);
-      const working = ['building', 'chopping', 'sowing', 'harvesting', 'baking', 'mining', 'picking', 'pressing', 'fishing', 'cooking-fish'].includes(worker.phase);
+      const working = ['building', 'chopping', 'sowing', 'harvesting', 'baking', 'mining', 'picking', 'pressing', 'fishing', 'cooking-fish', 'shearing', 'sewing'].includes(worker.phase);
       images.tool.setTexture(worker.phase === 'fishing' ? 'fishing-rod' : worker.phase === 'cooking-fish' ? 'baking-paddle' : worker.phase === 'mining' ? 'pickaxe' : worker.phase === 'picking' ? 'apple-basket' : worker.phase === 'pressing' ? 'tool' : worker.phase === 'sowing' ? 'seed-bag' : worker.phase === 'harvesting' ? 'sickle' : worker.phase === 'baking' ? 'baking-paddle' : 'tool');
       images.tool.setVisible(working).setPosition(p.x + 10, p.y - 16).setDepth(p.y + 4).setRotation(Math.sin(this.world.time * 10 + i) * .55);
-      const activity = worker.phase === 'eating' ? '🍞' : worker.phase === 'moving-in' ? '🏠' : worker.phase === 'drinking' ? '🧃' : worker.phase === 'admiring-flowers' ? '🌷' : worker.phase === 'eating-fingers' ? '🍽️' : '';
+      images.fishMeal.setVisible(worker.phase === 'eating-fingers').setPosition(p.x,p.y-65);
+      const activity = worker.phase === 'eating' ? '🍞' : worker.phase === 'moving-in' ? '🏠' : worker.phase === 'drinking' ? '🧃' : worker.phase === 'admiring-flowers' ? '🌷' : worker.phase === 'getting-clothes' ? '👕' : '';
       images.activity.setText(activity).setVisible(Boolean(activity)).setPosition(p.x, p.y - 65).setDepth(1200);
       const enjoyingPlay = worker.phase === 'playing' || (worker.lastPlay !== null && this.world.time - worker.lastPlay < 3);
       images.heart.setVisible(enjoyingPlay && !resting).setPosition(p.x, p.y - 65)

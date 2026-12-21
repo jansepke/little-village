@@ -99,7 +99,7 @@ test('bread gates the third group; juice begins only after that group arrives', 
 
 test('all six goods stay conserved and reservations stay exclusive with concurrent workers', () => {
   const w=juiceVillage();
-  const keys={wood:'reservedWood',stone:'reservedStone',wheat:'reservedWheat',bread:'reservedBread',apples:'reservedApples',juice:'reservedJuice',fish:'reservedFish'} as const;
+  const keys={wood:'reservedWood',stone:'reservedStone',wheat:'reservedWheat',bread:'reservedBread',apples:'reservedApples',juice:'reservedJuice',fish:'reservedFish',wool:'reservedWool'} as const;
   const snapshots=new Set<string>();
   for(let i=0;i<3200;i++) {
     advance(w,.25);
@@ -485,4 +485,71 @@ test('the lake upgrade leaves an ordinary village and its in-flight deliveries i
     assert.ok(worker.route.every((point, i) => walkableEdge(loaded.world, i ? worker.route[i-1] : worker.position, point)));
   }
   until(loaded.world, () => loaded.world.buildings.some(b => b.kind === 'house' && b.built), 160);
+});
+
+test('large houses unlock with flowers and reserve exactly four places', () => {
+  const world = createWorld({ villageLife: true });
+  assert.ok(!availableBuildings(world).includes('large-house'));
+  while (world.train.trips < 4) {
+    for (const worker of allWorkers(world)) {
+      worker.settled = true;
+      worker.lastPlay = worker.lastMeal = worker.lastDrink = world.time;
+    }
+    const next = world.train.trips + 1;
+    until(world, () => world.train.trips === next, 80);
+  }
+  assert.ok(availableBuildings(world).includes('large-house'));
+  for (const worker of allWorkers(world)) worker.settled = false;
+  const home = placeBuilding(world, {x: 8, y: 17}, 'large-house')!;
+  Object.assign(home, {built:true, progress:1, materials:home.cost, stoneMaterials:home.stoneCost});
+  advance(world, 40);
+  assert.equal(needs(world).homes, 4);
+  assert.equal(allWorkers(world).filter(worker => worker.homeId === home.id).length, 4);
+  const loaded = decodeSave(encoded(world));
+  assert.ok(loaded);
+  assert.equal(needs(loaded.world).homes, 4);
+  removeBuilding(loaded.world, home.id);
+  assert.equal(needs(loaded.world).homes, 0);
+});
+
+test('fish fingers invite the sixth wave and workers turn fleece into clothes after reloading', () => {
+  const world = createWorld({ villageLife: true });
+  while (world.train.trips < 5) {
+    for (const worker of allWorkers(world)) {
+      worker.settled = worker.seenFlowers = true;
+      worker.lastPlay = worker.lastMeal = worker.lastDrink = world.time;
+    }
+    const next = world.train.trips + 1;
+    until(world, () => world.train.trips === next, 80);
+  }
+  for (const worker of allWorkers(world)) {
+    worker.settled = worker.seenFlowers = true;
+    worker.lastPlay = worker.lastMeal = worker.lastDrink = world.time;
+  }
+  advance(world, 35);
+  assert.equal(world.train.trips, 5);
+  assert.equal(world.train.phase, 'away');
+  assert.ok(!availableBuildings(world).includes('clothier'));
+  for (const worker of allWorkers(world)) worker.lastFingers = world.time;
+  until(world, () => world.train.trips === 6, 80);
+  assert.equal(activeWorkers(world).length, 18);
+  assert.ok(availableBuildings(world).includes('clothier'));
+  for(const [kind,x,y] of [['sheep-pasture',4,15],['shepherd-house',5,15],['clothier',6,16]] as const) {
+    const building=placeBuilding(world,{x,y},kind)!;
+    Object.assign(building,{built:true,progress:1,materials:building.cost,stoneMaterials:building.stoneCost});
+    if (kind === 'sheep-pasture') building.crop = 'growing';
+  }
+  until(world, () => allWorkers(world).some(w => w.phase === 'wool-return' && w.cargo === 'wool'), 60);
+  const restored = decodeSave(encoded(world));
+  assert.ok(restored);
+  until(restored.world, () => allWorkers(restored.world).every(w => w.clothed), 500);
+  assert.ok(restored.world.buildings.every(b => b.wool >= b.reservedWool && b.clothes >= b.reservedClothes));
+});
+
+test('version-four saves retain lakes and housing when clothing fields are added', () => {
+  const world=juiceVillage();
+  const old=JSON.parse(encoded(world));
+  old.version=4;
+  for (const b of old.world.buildings) for (const key of ['wool','reservedWool','clothes','reservedClothes']) delete b[key];
+  assert.deepEqual(decodeSave(JSON.stringify(old))!.world,world);
 });

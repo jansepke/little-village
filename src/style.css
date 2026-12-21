@@ -99,7 +99,9 @@ canvas { display:block; }
   overscroll-behavior:contain;
 }
 
-.building-menu[data-size="11"] { --columns:2; }
+.building-menu:is([data-size="10"], [data-size="12"], [data-size="15"]) { --columns:2; }
+.building-menu[data-size="15"] { --columns:3; }
+@media (min-height: 855px) { .building-menu[data-size="15"] { --columns:2; } }
 @media (max-height: 955px) {
   .building-menu[data-size="8"], .building-menu[data-size="9"] { --columns:2; }
 }

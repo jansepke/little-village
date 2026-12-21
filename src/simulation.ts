@@ -1,8 +1,8 @@
 import { railLength, RAIL_OFFSET } from './railway';
 /** Game rules use plain serializable data, independent of Phaser and animation. */
 export interface Point { x: number; y: number }
-export type BuildingKind = 'woodcutter' | 'house' | 'farm' | 'bakery' | 'playground' | 'quarry' | 'orchard' | 'press' | 'garden' | 'fishing-hut' | 'fish-kitchen';
-export type Resource = 'wood' | 'wheat' | 'bread' | 'stone' | 'apples' | 'juice' | 'fish';
+export type BuildingKind = 'woodcutter' | 'house' | 'farm' | 'bakery' | 'playground' | 'quarry' | 'orchard' | 'press' | 'garden' | 'fishing-hut' | 'fish-kitchen' | 'large-house' | 'sheep-pasture' | 'shepherd-house' | 'clothier';
+export type Resource = 'wood' | 'wheat' | 'bread' | 'stone' | 'apples' | 'juice' | 'fish' | 'wool';
 export interface Tree { id: number; tile: Point; regrow: number; reservedBy: number | null }
 export interface Building {
   id: number; tile: Point; kind: BuildingKind; built: boolean; progress: number;
@@ -11,15 +11,16 @@ export interface Building {
   stone: number; reservedStone: number; stoneCost: number; stoneMaterials: number;
   apples: number; reservedApples: number; juice: number; reservedJuice: number;
   fish: number; reservedFish: number; fingers: number; reservedFingers: number;
+  wool: number; reservedWool: number; clothes: number; reservedClothes: number;
   crop: 'empty' | 'growing' | 'ripe'; growth: number;
 }
 export interface GoodsTransfer { sourceId: number; amount: number; collected: number; resource?: Resource }
 export interface Job {
-  id: number; kind: 'build' | 'gather' | 'sow' | 'harvest' | 'bake' | 'supply' | 'move-in' | 'eat' | 'play' | 'mine' | 'pick' | 'press' | 'juice-supply' | 'drink' | 'visit-garden' | 'fish' | 'cook-fish' | 'eat-fingers'; buildingId: number; treeId: number | null;
-  transfers: GoodsTransfer[]; mountainId?: number; shore?: Point;
+  id: number; kind: 'build' | 'gather' | 'sow' | 'harvest' | 'bake' | 'supply' | 'move-in' | 'eat' | 'play' | 'mine' | 'pick' | 'press' | 'juice-supply' | 'drink' | 'visit-garden' | 'fish' | 'cook-fish' | 'eat-fingers' | 'shear' | 'sew' | 'get-clothes'; buildingId: number; treeId: number | null;
+  transfers: GoodsTransfer[]; mountainId?: number; shore?: Point; pastureId?: number;
 }
-export type Phase = 'idle' | 'walking-home' | 'resting' | 'leaving-home' | 'to-site' | 'building' | 'to-tree' | 'chopping' | 'to-hut' | 'to-source' | 'collecting' | 'to-deliver' | 'to-work' | 'sowing' | 'harvesting' | 'baking' | 'moving-in' | 'eating' | 'playing' | 'to-mountain' | 'stone-return' | 'mining' | 'picking' | 'pressing' | 'drinking' | 'admiring-flowers' | 'to-shore' | 'fishing' | 'fish-return' | 'cooking-fish' | 'eating-fingers';
-export interface Worker { position: Point; route: Point[]; job: Job | null; phase: Phase; elapsed: number; carried: number; homeId: number | null; settled: boolean; lastMeal: number | null; lastPlay: number | null; lastDrink: number | null; cargo: Resource | null; seenFlowers?: boolean; lastFingers?: number }
+export type Phase = 'idle' | 'walking-home' | 'resting' | 'leaving-home' | 'to-site' | 'building' | 'to-tree' | 'chopping' | 'to-hut' | 'to-source' | 'collecting' | 'to-deliver' | 'to-work' | 'sowing' | 'harvesting' | 'baking' | 'moving-in' | 'eating' | 'playing' | 'to-mountain' | 'stone-return' | 'mining' | 'picking' | 'pressing' | 'drinking' | 'admiring-flowers' | 'to-shore' | 'fishing' | 'fish-return' | 'cooking-fish' | 'eating-fingers' | 'to-pasture' | 'shearing' | 'wool-return' | 'sewing' | 'getting-clothes';
+export interface Worker { position: Point; route: Point[]; job: Job | null; phase: Phase; elapsed: number; carried: number; homeId: number | null; settled: boolean; lastMeal: number | null; lastPlay: number | null; lastDrink: number | null; cargo: Resource | null; seenFlowers?: boolean; lastFingers?: number; clothed?: boolean }
 export interface World {
   size: number; time: number; nextId: number; buildings: Building[]; trees: Tree[]; mountains: { id: number; tile: Point; variant: number }[]; station: Point;
   lakes: Point[];
@@ -29,7 +30,7 @@ export interface World {
 }
 export interface Train { phase: 'arriving' | 'stopped' | 'departing' | 'away' | 'announced'; elapsed: number; trips: number; happySeconds: number }
 export const RULES = {
-  maxTrainTrips: 5, fishCapacity: 8, fingersCapacity: 8, fishSeconds: 4, cookFishSeconds: 4,
+  maxTrainTrips: 6, woolCapacity: 8, clothesCapacity: 8, fleeceSeconds: 16, shearSeconds: 3, sewSeconds: 4, fishCapacity: 8, fingersCapacity: 8, fishSeconds: 4, cookFishSeconds: 4,
   walkSpeed: 1.65, buildSeconds: 3.5, chopSeconds: 2.6, collectSeconds: .7,
   regrowSeconds: 12, bundle: 2, capacity: 12, houseCost: 4,
   farmCost: 4, bakeryCost: 4, sowSeconds: 1.5, growSeconds: 12, harvestSeconds: 2,
@@ -48,9 +49,17 @@ export const BUILDINGS: Record<BuildingKind, { name: string; cost: number; stone
   orchard: { name: 'Apple orchard', cost: 4, stoneCost: 2, icon: '🍎' },
   'fishing-hut': { name: 'Fishing hut', cost: 4, icon: '🎣' },
   'fish-kitchen': { name: 'Fish kitchen', cost: 4, stoneCost: 2, icon: '🍽️' },
+  'large-house': { name: 'Large house', cost: 6, stoneCost: 2, icon: '🏠' },
+  'sheep-pasture': { name: 'Sheep pasture', cost: 4, icon: '🐑' },
+  'shepherd-house': { name: 'Shepherd’s house', cost: 4, icon: '🧶' },
+  clothier: { name: 'Clothing workshop', cost: 4, stoneCost: 2, icon: '👕' },
   garden: { name: 'Flower garden', cost: 4, icon: '🌷' },
   press: { name: 'Juice press', cost: 4, stoneCost: 4, icon: '🧃' },
 };
+
+export function housingCapacity(kind: BuildingKind): number {
+  return kind === 'large-house' ? 4 : kind === 'house' ? 2 : 0;
+}
 
 function newWorker(position: Point): Worker {
   return { position: { ...position }, route: [], job: null, phase: 'idle', elapsed: 0, carried: 0,
@@ -190,6 +199,7 @@ export function placeBuilding(world: World, tile: Point, kind: BuildingKind): Bu
     id: world.nextId++, tile: { ...tile }, kind, built: false, progress: 0,
     wood: 0, reservedWood: 0, capacity: kind === 'woodcutter' ? RULES.capacity : 0,
     cost: BUILDINGS[kind].cost, materials: 0,
+    wool: 0, reservedWool: 0, clothes: 0, reservedClothes: 0,
     fish: 0, reservedFish: 0, fingers: 0, reservedFingers: 0,
     wheat: 0, reservedWheat: 0, bread: 0, reservedBread: 0, crop: 'empty', growth: 0, stone: 0, reservedStone: 0, stoneCost: BUILDINGS[kind].stoneCost ?? 0, stoneMaterials: 0, apples: 0, reservedApples: 0, juice: 0, reservedJuice: 0,
   };
@@ -235,7 +245,7 @@ function availableResource(world: World, resource: 'wood' | 'stone'): number {
   const key = reservationKey(resource);
   return world.buildings.filter(b => b.built && b.kind === (resource === 'wood' ? 'woodcutter' : 'quarry')).reduce((sum, b) => sum + b[resource] - b[key], 0);
 }
-const reservationKey = (resource: Resource) => ({ wood: 'reservedWood', wheat: 'reservedWheat', bread: 'reservedBread', stone: 'reservedStone', apples: 'reservedApples', juice: 'reservedJuice', fish: 'reservedFish' } as const)[resource];
+const reservationKey = (resource: Resource) => ({ wood: 'reservedWood', wheat: 'reservedWheat', bread: 'reservedBread', stone: 'reservedStone', apples: 'reservedApples', juice: 'reservedJuice', fish: 'reservedFish', wool: 'reservedWool' } as const)[resource];
 export function carriedResource(world: World, worker = world.worker): Resource {
   return worker.cargo ?? (worker.job?.kind === 'bake' ? 'wheat' : worker.job?.kind === 'supply' ? 'bread' : worker.job?.kind === 'press' ? 'apples' : worker.job?.kind === 'juice-supply' ? 'juice' : 'wood');
 }
@@ -244,7 +254,7 @@ export const constructionReady = (b: Building) => b.materials >= b.cost && b.sto
 function reserveGoods(world: World, target: Building, resource: Resource, amountNeeded: number): GoodsTransfer[] | null {
   let needed = amountNeeded;
   const key = reservationKey(resource);
-  const producer: BuildingKind = ({ wood: 'woodcutter', wheat: 'farm', bread: 'bakery', stone: 'quarry', apples: 'orchard', juice: 'press', fish: 'fishing-hut' } as const)[resource];
+  const producer: BuildingKind = ({ wood: 'woodcutter', wheat: 'farm', bread: 'bakery', stone: 'quarry', apples: 'orchard', juice: 'press', fish: 'fishing-hut', wool: 'shepherd-house' } as const)[resource];
   const sources = world.buildings.filter(b => b.built && b.kind === producer && b[resource] > b[key])
     .sort((a, b) => distance(target.tile, a.tile) - distance(target.tile, b.tile) || a.id - b.id);
   if (sources.reduce((sum, b) => sum + b[resource] - b[key], 0) < needed) return null;
@@ -261,7 +271,7 @@ function reserveGoods(world: World, target: Building, resource: Resource, amount
 export function removeBuilding(world: World, id: number): boolean {
   const removed = world.buildings.find(building => building.id === id);
   if (!removed) return false;
-  const affected = (job: Job) => job.buildingId === id || job.transfers.some(transfer => transfer.sourceId === id);
+  const affected = (job: Job) => job.buildingId === id || job.pastureId === id || job.transfers.some(transfer => transfer.sourceId === id);
   const salvage = (resource: Resource, amount: number) => {
     if (!amount) return;
     world.salvage ??= {};
@@ -277,6 +287,7 @@ export function removeBuilding(world: World, id: number): boolean {
     if (job.kind === 'eat') target.reservedBread--;
     if (job.kind === 'drink') target.reservedJuice--;
     if (job.kind === 'eat-fingers') target.reservedFingers--;
+    if (job.kind === 'get-clothes') target.reservedClothes--;
     const tree = world.trees.find(tree => tree.id === job.treeId && tree.reservedBy === job.id);
     if (tree) tree.reservedBy = null;
   };
@@ -332,7 +343,8 @@ function storeSalvagedGoods(world: World) {
       : building.kind === 'bakery' ? { bread: RULES.breadCapacity }
       : building.kind === 'orchard' ? { apples: RULES.appleCapacity }
       : building.kind === 'press' ? { juice: RULES.juiceCapacity }
-      : building.kind === 'fishing-hut' ? { fish: RULES.fishCapacity } : {};
+      : building.kind === 'fishing-hut' ? { fish: RULES.fishCapacity }
+      : building.kind === 'shepherd-house' ? { wool: RULES.woolCapacity } : {};
     for (const [resource, capacity] of Object.entries(stores) as [Resource, number][]) {
       const amount = Math.min(world.salvage[resource] ?? 0, Math.max(0, capacity - building[resource]));
       if (amount > 0) {
@@ -346,6 +358,7 @@ function storeSalvagedGoods(world: World) {
 function offerJobs(world: World) {
   const olderSiteNeeds = { wood: false, stone: false };
   const working = allWorkers(world).filter(w => w.job && !personal(w.job));
+  const claimedPastures = new Set([...world.queue, ...working.map(w => w.job!)].map(job => job.pastureId));
   for (const building of world.buildings) {
     const workers = working.filter(w => w.job!.buildingId === building.id);
     const queued = world.queue.filter(job => job.buildingId === building.id);
@@ -384,6 +397,16 @@ function offerJobs(world: World) {
     } else if (building.kind === 'quarry' && building.stone < RULES.stoneCapacity) {
       const mountain = [...world.mountains].sort((a,b) => distance(building.tile,a.tile)-distance(building.tile,b.tile))[0];
       if (mountain) world.queue.push({ id: world.nextId++, kind: 'mine', buildingId: building.id, treeId: null, mountainId: mountain.id, transfers: [] });
+    } else if (building.kind === 'shepherd-house' && building.wool < RULES.woolCapacity) {
+      const pasture = world.buildings.filter(b => b.built && b.kind === 'sheep-pasture' && b.crop === 'ripe' && !claimedPastures.has(b.id))
+        .sort((a,b) => distance(a.tile, building.tile) - distance(b.tile, building.tile))[0];
+      if (pasture) {
+        claimedPastures.add(pasture.id);
+        world.queue.push({ id: world.nextId++, kind: 'shear', buildingId: building.id, pastureId: pasture.id, treeId: null, transfers: [] });
+      }
+    } else if (building.kind === 'clothier' && building.clothes + 2 <= RULES.clothesCapacity) {
+      const transfers = reserveGoods(world, building, 'wool', Math.max(0, 2 - building.wool));
+      if (transfers) world.queue.push({ id: world.nextId++, kind: 'sew', buildingId: building.id, treeId: null, transfers });
     } else if (building.kind === 'fishing-hut' && building.fish < RULES.fishCapacity) {
       const shore = fishingShore(world, building.tile);
       if (shore) world.queue.push({ id: world.nextId++, kind: 'fish', buildingId: building.id, treeId: null, shore, transfers: [] });
@@ -406,7 +429,7 @@ function offerJobs(world: World) {
     } else if (building.kind === 'bakery' && building.bread + RULES.breadBatch <= RULES.breadCapacity) {
       const transfers = reserveGoods(world, building, 'wheat', RULES.flourBatch - building.wheat);
       if (transfers) world.queue.push({ id: world.nextId++, kind: 'bake', buildingId: building.id, treeId: null, transfers });
-    } else if (building.kind === 'house') {
+    } else if (housingCapacity(building.kind)) {
       const bread = (!world.villageLife || world.train.trips >= 2) && building.bread < RULES.homeBreadCapacity ? reserveGoods(world, building, 'bread', Math.min(2, RULES.homeBreadCapacity - building.bread)) : null;
       if (bread) world.queue.push({ id: world.nextId++, kind: 'supply', buildingId: building.id, treeId: null, transfers: bread });
       else if (world.train.trips >= 3 && building.juice < RULES.homeJuiceCapacity) {
@@ -455,7 +478,7 @@ function tick(world: World, dt: number) {
   for (const tree of world.trees) tree.regrow = Math.max(0, tree.regrow - dt);
   for (const building of world.buildings) {
     if (building.built && building.crop === 'growing') {
-      const duration = building.kind === 'orchard' ? RULES.fruitSeconds : RULES.growSeconds;
+      const duration = building.kind === 'orchard' ? RULES.fruitSeconds : building.kind === 'sheep-pasture' ? RULES.fleeceSeconds : RULES.growSeconds;
       building.growth = Math.min(duration, building.growth + dt);
       if (building.growth >= duration) building.crop = 'ripe';
     }
@@ -470,7 +493,7 @@ export const homeDoorSeconds = .35;
 
 function restAtHome(world: World, worker: Worker, dt: number) {
   if (!world.villageLife || !worker.settled) return;
-  const home = world.buildings.find(b => b.id === worker.homeId && b.built && b.kind === 'house');
+  const home = world.buildings.find(b => b.id === worker.homeId && b.built && housingCapacity(b.kind));
   if (!home || worker.phase === 'resting') return;
   if (worker.phase !== 'walking-home') {
     worker.route = landRoute(world, worker.position, { x: home.tile.x + 1, y: home.tile.y + 1 });
@@ -502,10 +525,36 @@ function tickWorker(world: World, worker: Worker, dt: number) {
     else if (job.kind === 'gather') travel(world, worker, world.trees.find(t => t.id === job.treeId)!.tile, 'to-tree');
     else if (job.kind === 'mine' && job.mountainId !== undefined) travel(world, worker, world.mountains.find(m => m.id === job.mountainId)!.tile, 'to-mountain');
     else if (job.kind === 'fish' && job.shore) travel(world, worker, job.shore, 'to-shore', true);
+    else if (job.kind === 'shear') travel(world, worker, world.buildings.find(b => b.id === job.pastureId)!.tile, 'to-pasture');
     else nextSource(world, worker);
   }
   const building = world.buildings.find(b => b.id === worker.job!.buildingId)!;
   switch (worker.phase) {
+    case 'to-pasture':
+      if (move(worker, dt)) { worker.phase = 'shearing'; worker.elapsed = 0; }
+      break;
+    case 'shearing':
+      worker.elapsed += dt;
+      if (worker.elapsed >= RULES.shearSeconds) {
+        const pasture = world.buildings.find(b => b.id === worker.job!.pastureId)!;
+        pasture.crop = 'growing';
+        pasture.growth = 0;
+        worker.carried = Math.min(2, RULES.woolCapacity - building.wool);
+        worker.cargo = 'wool';
+        travel(world, worker, building.tile, 'wool-return');
+      }
+      break;
+    case 'wool-return':
+      if (move(worker, dt)) { building.wool += worker.carried; complete(worker); }
+      break;
+    case 'sewing':
+      worker.elapsed += dt;
+      if (worker.elapsed >= RULES.sewSeconds) {
+        building.wool -= 2;
+        building.clothes += 2;
+        complete(worker);
+      }
+      break;
     case 'to-shore':
       if (move(worker,dt)) { worker.phase = 'fishing'; worker.elapsed = 0; }
       break;
@@ -567,10 +616,10 @@ function tickWorker(world: World, worker: Worker, dt: number) {
     case 'to-work':
       if (move(worker, dt)) {
         worker.elapsed = 0;
-        worker.phase = worker.job!.kind === 'sow' ? 'sowing' : worker.job!.kind === 'harvest' ? 'harvesting' : worker.job!.kind === 'move-in' ? 'moving-in' : worker.job!.kind === 'eat' ? 'eating' : worker.job!.kind === 'play' ? 'playing' : worker.job!.kind === 'visit-garden' ? 'admiring-flowers' : worker.job!.kind === 'drink' ? 'drinking' : worker.job!.kind === 'mine' ? 'mining' : worker.job!.kind === 'pick' ? 'picking' : worker.job!.kind === 'press' ? 'pressing' : worker.job!.kind === 'cook-fish' ? 'cooking-fish' : worker.job!.kind === 'eat-fingers' ? 'eating-fingers' : 'baking';
+        worker.phase = worker.job!.kind === 'sow' ? 'sowing' : worker.job!.kind === 'harvest' ? 'harvesting' : worker.job!.kind === 'move-in' ? 'moving-in' : worker.job!.kind === 'eat' ? 'eating' : worker.job!.kind === 'play' ? 'playing' : worker.job!.kind === 'visit-garden' ? 'admiring-flowers' : worker.job!.kind === 'drink' ? 'drinking' : worker.job!.kind === 'mine' ? 'mining' : worker.job!.kind === 'pick' ? 'picking' : worker.job!.kind === 'press' ? 'pressing' : worker.job!.kind === 'cook-fish' ? 'cooking-fish' : worker.job!.kind === 'eat-fingers' ? 'eating-fingers' : worker.job!.kind === 'sew' ? 'sewing' : worker.job!.kind === 'get-clothes' ? 'getting-clothes' : 'baking';
       }
       break;
-    case 'eating-fingers': case 'admiring-flowers': case 'moving-in': case 'eating': case 'playing': case 'drinking':
+    case 'getting-clothes': case 'eating-fingers': case 'admiring-flowers': case 'moving-in': case 'eating': case 'playing': case 'drinking':
       worker.elapsed += dt;
       if (worker.elapsed >= RULES.needSeconds) {
         if (worker.phase === 'moving-in') worker.settled = true;
@@ -578,6 +627,7 @@ function tickWorker(world: World, worker: Worker, dt: number) {
         if (worker.phase === 'drinking') { building.juice--; building.reservedJuice--; worker.lastDrink = world.time; world.drunkJuice++; }
         if (worker.phase === 'playing') worker.lastPlay = world.time;
         if (worker.phase === 'admiring-flowers') worker.seenFlowers = true;
+        if (worker.phase === 'getting-clothes') { building.clothes--; building.reservedClothes--; worker.clothed = true; }
         if (worker.phase === 'eating-fingers') { building.fingers--; building.reservedFingers--; worker.lastFingers = world.time; }
         complete(worker);
       }
@@ -620,7 +670,7 @@ function tickWorker(world: World, worker: Worker, dt: number) {
     case 'building':
       worker.elapsed += dt;
       building.progress = Math.min(1, worker.elapsed / RULES.buildSeconds);
-      if (building.progress >= 1) { building.built = true; if (building.kind === 'orchard') { building.crop = 'growing'; building.growth = 0; } complete(worker); }
+      if (building.progress >= 1) { building.built = true; if (building.kind === 'orchard' || building.kind === 'sheep-pasture') { building.crop = 'growing'; building.growth = 0; } complete(worker); }
       break;
     case 'to-tree': if (move(worker, dt)) { worker.phase = 'chopping'; worker.elapsed = 0; } break;
     case 'chopping':
@@ -678,13 +728,13 @@ export function workerDescription(world: World, worker = world.worker): [string,
 }
 
 
-const personal = (job: Job) => ['move-in', 'eat', 'play', 'drink', 'visit-garden', 'eat-fingers'].includes(job.kind);
+const personal = (job: Job) => ['move-in', 'eat', 'play', 'drink', 'visit-garden', 'eat-fingers', 'get-clothes'].includes(job.kind);
 /** Personal errands start only between jobs; ingredients are reserved before walking. */
 function personalJob(world: World, worker: Worker): Job | null {
   let target: Building | undefined;
   let kind: Job['kind'] = 'move-in';
   if (worker.homeId === null) {
-    target = world.buildings.find(b => b.built && b.kind === 'house' && allWorkers(world).filter(w => w.homeId === b.id).length < 2);
+    target = world.buildings.find(b => b.built && housingCapacity(b.kind) && allWorkers(world).filter(w => w.homeId === b.id).length < housingCapacity(b.kind));
     if (target) worker.homeId = target.id;
   } else if (!worker.settled) target = world.buildings.find(b => b.id === worker.homeId);
   if (!target && world.train.trips >= 2 && (worker.lastMeal === null || world.time - worker.lastMeal >= RULES.mealInterval)) {
@@ -712,6 +762,11 @@ function personalJob(world: World, worker: Worker): Job | null {
     kind = 'eat-fingers';
     target = world.buildings.find(b => b.built && b.kind === 'fish-kitchen' && b.fingers > b.reservedFingers);
     if (target) target.reservedFingers++;
+  }
+  if (!target && world.train.trips >= 6 && !worker.clothed) {
+    kind = 'get-clothes';
+    target = world.buildings.find(b => b.built && b.kind === 'clothier' && b.clothes > b.reservedClothes);
+    if (target) target.reservedClothes++;
   }
   return target ? { id: world.nextId++, kind, buildingId: target.id, treeId: null, transfers: [] } : null;
 }
@@ -742,8 +797,9 @@ export function availableBuildings(world: World): BuildingKind[] {
   const n=needs(world);
   if(n.breadRequired) buildings.push('farm','bakery');
   if(n.juiceRequired) buildings.push('quarry','orchard','press');
-  if (world.train.trips >= 4) buildings.push('garden');
+  if (world.train.trips >= 4) buildings.push('garden', 'large-house');
   if (world.train.trips >= 5) buildings.push('fishing-hut', 'fish-kitchen');
+  if (world.train.trips >= 6) buildings.push('sheep-pasture', 'shepherd-house', 'clothier');
   return buildings;
 }
 function advanceTrain(world: World, dt: number) {
@@ -751,7 +807,7 @@ function advanceTrain(world: World, dt: number) {
   train.elapsed += dt;
   if (train.phase === 'away' && train.trips >= 1 && train.trips < RULES.maxTrainTrips) {
     const n = needs(world);
-    train.happySeconds = n.total > 0 && n.homes === n.total && n.play === n.total && (!n.breadRequired || n.bread === n.total) && (!n.juiceRequired || n.juice === n.total) && (train.trips < 4 || flowerVisits(world) === n.total) ? train.happySeconds + dt : 0;
+    train.happySeconds = n.total > 0 && n.homes === n.total && n.play === n.total && (!n.breadRequired || n.bread === n.total) && (!n.juiceRequired || n.juice === n.total) && (train.trips < 4 || flowerVisits(world) === n.total) && (train.trips < 5 || fishMeals(world) === n.total) ? train.happySeconds + dt : 0;
     if (train.happySeconds >= RULES.welcomeSeconds) { train.phase = 'announced'; train.elapsed = 0; }
   } else if (train.phase === 'announced' && train.elapsed >= RULES.announcementSeconds) {
     train.phase = 'arriving'; train.elapsed = 0;
