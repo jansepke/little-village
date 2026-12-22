@@ -14,6 +14,107 @@ function line(c: Brush, points: number[][], colour: string, width = 2) {
   c.beginPath(); points.forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y)); c.strokeStyle = colour; c.lineWidth = width; c.lineCap = 'round'; c.lineJoin = 'round'; c.stroke();
 }
 
+type RoofPoint = [number, number];
+type RoofMaterial = 'tiles' | 'shingles' | 'boards';
+type RoofPalette = { light: string; dark: string; outline: string };
+type RoofOptions = {
+  // Three corners of the wall top, from left to front to right.
+  walls: [RoofPoint, RoofPoint, RoofPoint];
+  rise: number;
+  palette: RoofPalette;
+  material: RoofMaterial;
+  gableFill?: string;
+  wallOutline?: string;
+};
+
+const ROOFS = {
+  blue: { light: '#83a5ae', dark: '#64848f', outline: '#506b76' },
+  terracotta: { light: '#c38359', dark: '#a66346', outline: '#85553b' },
+  brown: { light: '#a88269', dark: '#8b6557', outline: '#755345' },
+  green: { light: '#8ca26c', dark: '#687f53', outline: '#60724d' },
+  mauve: { light: '#aa7b94', dark: '#835b73', outline: '#75546a' },
+  olive: { light: '#87916c', dark: '#737d59', outline: '#687351' },
+  press: { light: '#bb7156', dark: '#9e5945', outline: '#8c5b43' },
+  fishing: { light: '#568b87', dark: '#477975', outline: '#416e69' },
+  station: { light: '#6e9994', dark: '#5d837e', outline: '#506f69' },
+} satisfies Record<string, RoofPalette>;
+
+const ROOF_OVERHANG = 2;
+const ROOF_THICKNESS = 2.2;
+const ROOF_STROKE = 1.4;
+
+function roofSurface(c: Brush, points: [RoofPoint, RoofPoint, RoofPoint, RoofPoint],
+  fill: string, palette: RoofPalette, material: RoofMaterial) {
+  shape(c, points, fill, palette.outline, ROOF_STROKE);
+  // u follows the ridge, v runs down the slope. All seams stay on the face.
+  const at = (u: number, v: number): RoofPoint => [
+    (1-v)*(points[0][0]+u*(points[1][0]-points[0][0])) + v*(points[3][0]+u*(points[2][0]-points[3][0])),
+    (1-v)*(points[0][1]+u*(points[1][1]-points[0][1])) + v*(points[3][1]+u*(points[2][1]-points[3][1])),
+  ];
+  c.save();
+  c.globalAlpha *= .48;
+  if (material === 'boards') {
+    for (const u of [.2,.4,.6,.8]) line(c, [at(u,0),at(u,1)], palette.outline, .9);
+  } else {
+    for (const v of [.25,.5,.75]) line(c, [at(0,v),at(1,v)], palette.outline, .9);
+    if (material === 'shingles') {
+      for (let row=0; row<4; row++) {
+        for (const u of row%2 ? [.125,.375,.625,.875] : [.25,.5,.75]) {
+          line(c, [at(u,row/4),at(u,(row+1)/4)], palette.outline, .75);
+        }
+      }
+    }
+  }
+  c.restore();
+}
+
+function roofFascia(c: Brush, a: RoofPoint, b: RoofPoint, palette: RoofPalette) {
+  const lower = ([x,y]: RoofPoint): RoofPoint => [x,y+ROOF_THICKNESS];
+  shape(c, [a,b,lower(b),lower(a)], palette.dark, palette.outline, .9);
+}
+
+function roofFrame(options: RoofOptions) {
+  const [left, front, right] = options.walls;
+  const u: RoofPoint = [front[0]-left[0],front[1]-left[1]];
+  const v: RoofPoint = [right[0]-front[0],right[1]-front[1]];
+  const point = (a: number,b: number,z=0): RoofPoint => [
+    left[0]+a*u[0]+b*v[0], left[1]+a*u[1]+b*v[1]-z,
+  ];
+  return { point, du: ROOF_OVERHANG/Math.abs(u[0]), dv: ROOF_OVERHANG/Math.abs(v[0]) };
+}
+
+function drawGableRoof(c: Brush, options: RoofOptions) {
+  const {point,du,dv} = roofFrame(options);
+  const {rise,palette,material,gableFill,wallOutline} = options;
+  // Close the visible gable with the actual wall plane, not the overhanging ridge.
+  if (gableFill) shape(c,[point(1,0),point(1,1),point(1,.5,rise)],gableFill,wallOutline);
+  const a = -du, b = 1+du;
+  const eaveZ = -2*rise*dv;
+  const ridgeBack = point(a,.5,rise), ridgeFront = point(b,.5,rise);
+  const nearBack = point(a,-dv,eaveZ), nearFront = point(b,-dv,eaveZ);
+  const farBack = point(a,1+dv,eaveZ), farFront = point(b,1+dv,eaveZ);
+  roofSurface(c,[ridgeBack,ridgeFront,farFront,farBack],palette.dark,palette,material);
+  roofSurface(c,[ridgeBack,ridgeFront,nearFront,nearBack],palette.light,palette,material);
+  // Both planes share an extended ridge and end in solid, closed fascia boards.
+  roofFascia(c,nearBack,nearFront,palette);
+  roofFascia(c,nearFront,ridgeFront,palette);
+  roofFascia(c,ridgeFront,farFront,palette);
+}
+
+function drawShedRoof(c: Brush, options: RoofOptions) {
+  const {point,du,dv} = roofFrame(options);
+  const {rise,palette,material,gableFill,wallOutline} = options;
+  // Enclosed buildings need a wedge wall beneath the raised side of the roof.
+  // Leave this out for open shelters such as the woodcutter.
+  if (gableFill) shape(c,[point(1,0),point(1,1),point(1,1,rise)],gableFill,wallOutline);
+  const a = -du, b = 1+du;
+  const nearBack = point(a,-dv,-rise*dv), nearFront = point(b,-dv,-rise*dv);
+  const farBack = point(a,1+dv,rise*(1+dv)), farFront = point(b,1+dv,rise*(1+dv));
+  roofSurface(c,[farBack,farFront,nearFront,nearBack],palette.light,palette,material);
+  roofFascia(c,nearBack,nearFront,palette);
+  roofFascia(c,nearFront,farFront,palette);
+}
+
 function chimney(c: Brush, x: number, y: number, height: number) {
   const top = y - height;
   const outline = '#88644d';
@@ -43,12 +144,11 @@ export function makeArt(scene: Phaser.Scene) {
     shape(c, [[84, 124], [111, 112], [111, 143], [84, 157]], '#b49465', '#806444');
     for (let i = 0; i < 4; i++) line(c, [[85, 131 + i * 7], [110, 119 + i * 7]], '#8b704c', 1.4);
     // The low, mossy roof leaves an open front instead of a house door/window.
-    shape(c, [[57, 114], [83, 100], [115, 115], [86, 130]], '#87916c', '#687351');
-    shape(c, [[57, 114], [86, 130], [86, 135], [57, 119]], '#a2a27a', '#687351');
-    for (let i = 1; i < 5; i++) line(c, [[57 + i * 6, 114 - i * 3], [86 + i * 6, 130 - i * 3]], '#b7b58a', 1.1);
     line(c, [[61, 119], [61, 146]], '#967347', 4);
-    line(c, [[85, 133], [85, 159]], '#967347', 4);
-    line(c, [[111, 117], [111, 145]], '#967347', 4);
+    line(c, [[85, 131], [85, 159]], '#967347', 4);
+    line(c, [[111, 111], [111, 145]], '#967347', 4);
+    drawShedRoof(c, { walls: [[61,119],[85,131],[111,118]], rise: 7,
+      palette: ROOFS.olive, material: 'boards' });
     // Oversized log ends read clearly at the default camera zoom.
     for (const [x, y] of [[95, 145], [105, 140], [99, 136]]) {
       line(c, [[x, y], [x + 13, y - 6.5]], '#8b643e', 7);
@@ -64,10 +164,8 @@ export function makeArt(scene: Phaser.Scene) {
     shape(c, [[90, 134], [122, 150], [90, 166], [58, 150]], '#c7b888', '#a19668', 1);
     shape(c, [[62, 116], [90, 130], [90, 164], [62, 150]], '#f5e4be', '#957951');
     shape(c, [[90, 130], [118, 116], [118, 150], [90, 164]], '#e7d2a5', '#957951');
-    shape(c, [[90, 130], [118, 116], [104, 98]], '#f5e4be', '#957951');
-    shape(c, [[90, 100], [121, 116], [104, 98], [76, 84]], '#64848f', '#506b76');
-    shape(c, [[59, 116], [90, 132], [104, 98], [76, 84]], '#83a5ae', '#506b76');
-    for (let i = 1; i < 4; i++) line(c, [[59 + i * 4.25, 116 - i * 8], [90 + i * 3.5, 132 - i * 8.5]], '#587b8480', 1);
+    drawGableRoof(c, { walls: [[62,116],[90,130],[118,116]], rise: 25,
+      palette: ROOFS.blue, material: 'tiles', gableFill: '#f5e4be', wallOutline: '#957951' });
     chimney(c, 86, 102, 14);
     shape(c, [[72, 133], [83, 138.5], [83, 160.5], [72, 155]], '#ab7652', '#846346', 1.2);
     oval(c, 80, 150, 1, 1, '#e7c780');
@@ -83,9 +181,8 @@ export function makeArt(scene: Phaser.Scene) {
     shape(c, [[90,131],[128,150],[90,169],[52,150]], '#c7b888', '#a19668', 1);
     shape(c, [[56,118],[90,135],[90,167],[56,150]], '#f5e4be', '#957951');
     shape(c, [[90,135],[124,118],[124,150],[90,167]], '#e7d2a5', '#957951');
-    shape(c, [[90,135],[124,118],[107,101]], '#f5e4be', '#957951');
-    shape(c, [[73,84],[107,101],[90,135],[53,117]], '#7496a0', '#506b76');
-    shape(c, [[73,84],[107,101],[127,117],[93,100]], '#64848f', '#506b76');
+    drawGableRoof(c, { walls: [[56,118],[90,135],[124,118]], rise: 25.5,
+      palette: ROOFS.blue, material: 'tiles', gableFill: '#f5e4be', wallOutline: '#957951' });
     chimney(c, 84, 105, 13);
     shape(c, [[70,134],[80,139],[80,162],[70,157]], '#ab7652', '#846346', 1.2);
     for (const [x,y,skew] of [[59,132,4],[97,139,-4],[110,132,-4]]) {
@@ -109,14 +206,9 @@ export function makeArt(scene: Phaser.Scene) {
     shape(c, [[90,134],[122,150],[90,166],[58,150]], '#c7ae7d', '#a08861');
     shape(c, [[62,117],[90,131],[90,164],[62,150]], '#efdbb4', '#957951');
     shape(c, [[90,131],[118,117],[118,150],[90,164]], '#d7bd92', '#957951');
-    shape(c, [[90,131],[118,117],[104,99]], '#efdbb4', '#957951');
-    // Both slopes share one ridge. The front gable sits under their overhang.
-    const trim = workshop ? '#75546a' : '#60724d';
-    shape(c, [[76,85],[104,99],[122,117],[94,103]], workshop ? '#835b73' : '#687f53', trim);
-    shape(c, [[76,85],[104,99],[88,134],[60,120]], workshop ? '#aa7b94' : '#8ca26c', trim);
-    for (const t of [.28,.54,.8]) {
-      line(c, [[76-16*t,85+35*t],[104-16*t,99+35*t]], workshop ? '#91657e' : '#758b59', 1);
-    }
+    drawGableRoof(c, { walls: [[62,117],[90,131],[118,117]], rise: 25,
+      palette: workshop ? ROOFS.mauve : ROOFS.green, material: 'shingles',
+      gableFill: '#efdbb4', wallOutline: '#957951' });
     shape(c, [[70,134],[83,140],[83,159],[70,153]], '#9b745c', '#80654f');
     if (workshop) {
       line(c, [[96,130],[115,121]], '#80654f', 2);
@@ -161,9 +253,8 @@ export function makeArt(scene: Phaser.Scene) {
     shape(c, [[90, 134], [122, 150], [90, 166], [58, 150]], '#c5ac7b', '#9a835b', 1);
     shape(c, [[62, 116], [90, 130], [90, 164], [62, 150]], '#e4bd8b', '#926d4c');
     shape(c, [[90, 130], [118, 116], [118, 150], [90, 164]], '#cca57c', '#926d4c');
-    shape(c, [[90, 130], [118, 116], [104, 98]], '#e4bd8b', '#926d4c');
-    shape(c, [[90, 100], [121, 116], [104, 98], [76, 84]], '#a66346', '#85553b');
-    shape(c, [[59, 116], [90, 132], [104, 98], [76, 84]], '#c38359', '#85553b');
+    drawGableRoof(c, { walls: [[62,116],[90,130],[118,116]], rise: 25,
+      palette: ROOFS.terracotta, material: 'tiles', gableFill: '#e4bd8b', wallOutline: '#926d4c' });
     chimney(c, 87, 102, 21);
     shape(c, [[68, 136], [84, 144], [84, 160], [68, 152]], '#80593d', '#926d4c', 1);
     oval(c, 76, 140, 7.5, 7, '#80593d');
@@ -213,7 +304,8 @@ export function makeArt(scene: Phaser.Scene) {
     shape(c, [[90,134],[122,150],[90,166],[58,150]], '#c6c6ae', '#929e8b', 1);
     shape(c, [[64,124],[87,135],[87,158],[64,147]], '#edcea2', '#94704c');
     shape(c, [[87,135],[108,124],[108,147],[87,158]], '#d5b27f', '#94704c');
-    shape(c, [[60,123],[83,105],[112,122],[87,138]], '#bb7156', '#8c5b43');
+    drawShedRoof(c, { walls: [[64,124],[87,135],[108,124]], rise: 7,
+      palette: ROOFS.press, material: 'boards', gableFill: '#d5b27f', wallOutline: '#94704c' });
     line(c, [[95,134],[95,115],[115,125],[115,147]], '#8e6945', 3);
     line(c, [[105,121],[105,142]], '#9fa68d', 2);
     line(c, [[97,124],[112,117]], '#96714c', 3);
@@ -230,7 +322,8 @@ export function makeArt(scene: Phaser.Scene) {
     shape(c, [[90, 134], [122, 150], [90, 166], [58, 150]], '#d4c298', '#a19668', 1);
     shape(c, [[69, 128], [90, 138], [90, 157], [69, 147]], '#f0dfb5', '#846346');
     shape(c, [[90, 138], [111, 127], [111, 147], [90, 157]], '#d9c696', '#846346');
-    shape(c, [[65, 126], [85, 111], [115, 125], [93, 141]], '#6e9994', '#506f69');
+    drawShedRoof(c, { walls: [[69,128],[90,138],[111,127]], rise: 7,
+      palette: ROOFS.station, material: 'boards', gableFill: '#d9c696', wallOutline: '#846346' });
     shape(c, [[96, 136], [105, 131], [105, 150], [96, 155]], '#8c6b4c');
     oval(c, 80, 133, 4, 4, '#fff9e6'); line(c, [[80, 130], [80, 133], [82, 134]], '#715d46', 1);
     line(c, [[63, 151], [63, 130]], '#917852', 2);
@@ -346,8 +439,8 @@ export function makeArt(scene: Phaser.Scene) {
     shape(c, [[90,134],[122,150],[90,166],[58,150]], '#b6a17b', '#84754f', 1);
     shape(c, [[64,126],[90,139],[90,163],[64,150]], '#d3ac77', '#8a694b');
     shape(c, [[90,139],[117,125],[117,149],[90,163]], '#b88e61', '#8a694b');
-    shape(c, [[59,126],[89,141],[120,125],[90,110]], '#568b87', '#416e69');
-    line(c, [[66,126],[90,138],[114,126]], '#8bb5aa', 1.5);
+    drawShedRoof(c, { walls: [[64,126],[90,139],[117,125]], rise: 8,
+      palette: ROOFS.fishing, material: 'boards', gableFill: '#b88e61', wallOutline: '#8a694b' });
     shape(c, [[72,136],[83,142],[83,159],[72,153]], '#665949', '#806147', 1);
     oval(c, 107, 145, 7, 5, '#accbc5');
     line(c, [[103,146],[109,142],[112,145]], '#497c80', 1.5);
@@ -356,9 +449,8 @@ export function makeArt(scene: Phaser.Scene) {
     shape(c, [[90,134],[122,150],[90,166],[58,150]], '#c9ae80', '#90794e', 1);
     shape(c, [[62,116],[90,130],[90,164],[62,150]], '#f1dab0', '#937651');
     shape(c, [[90,130],[118,116],[118,150],[90,164]], '#d9ba8d', '#937651');
-    shape(c, [[90,130],[118,116],[104,98]], '#f1dab0', '#937651');
-    shape(c, [[90,100],[121,116],[104,98],[76,84]], '#8b6557', '#755345');
-    shape(c, [[59,116],[90,132],[104,98],[76,84]], '#a88269', '#755345');
+    drawGableRoof(c, { walls: [[62,116],[90,130],[118,116]], rise: 25,
+      palette: ROOFS.brown, material: 'tiles', gableFill: '#f1dab0', wallOutline: '#937651' });
     chimney(c, 87, 102, 18);
     shape(c, [[69,130],[85,138],[85,153],[69,145]], '#705a46', '#937651', 1);
     line(c, [[67,146],[87,156]], '#9f744d', 4);
