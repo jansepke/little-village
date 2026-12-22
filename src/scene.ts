@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { HUT_ORIGIN_Y, makeArt } from './art';
-import { LocalSave } from './save';
+import { decodeSave, encodeSave, LocalSave, type SavedGame } from './save';
 import { railLength, railSample } from './railway';
 import { housingCapacity, fishMeals, isWater, walkableEdge, flowerVisits, removeBuilding, homeDoorSeconds, activeWorkers, allWorkers, needs, stationTile, trainStop, trainArrivalSeconds, trainDepartureSeconds, advance, availableBuildings, BUILDINGS, carriedResource, createWorld, isEmpty, placeBuilding, RULES, type BuildingKind, type Point, type World } from './simulation';
 
@@ -79,6 +79,7 @@ export class VillageScene extends Phaser.Scene {
     $('zoom-in').onclick = () => this.zoom(.4);
     $('zoom-out').onclick = () => this.zoom(-.4);
     $('fit').onclick = () => { this.userZoom = 1; this.pan = { x: 0, y: 0 }; this.fitCamera(); };
+    this.bindSaveFiles();
     const dialog = $<HTMLDialogElement>('restart-dialog');
     $('restart').onclick = () => { if (dialog.open) return; dialog.showModal(); };
     $('cancel-restart').onclick = () => dialog.close();
@@ -129,8 +130,78 @@ export class VillageScene extends Phaser.Scene {
     });
   }
 
+  private bindSaveFiles() {
+    const dialog = $<HTMLDialogElement>('saves-dialog');
+    const picker = $<HTMLInputElement>('save-file');
+    const status = $('save-file-status');
+    const confirm = $<HTMLButtonElement>('confirm-import');
+    let pending: SavedGame | null = null;
+    let selection = 0;
+    const showStatus = (message: string) => {
+      status.textContent = message;
+      status.hidden = !message;
+    };
+
+    $('open-saves').onclick = () => {
+      if (!dialog.open) dialog.showModal();
+    };
+    dialog.onclose = () => {
+      selection++;
+      pending = null;
+      confirm.hidden = true;
+      showStatus('');
+    };
+    $('export-save').onclick = () => {
+      const file = new Blob([encodeSave(this.currentSave())], { type: 'application/json' });
+      const url = URL.createObjectURL(file);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'little-village-save.json';
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    };
+    $('choose-save').onclick = () => picker.click();
+    picker.onchange = async () => {
+      const file = picker.files?.[0];
+      picker.value = '';
+      if (!file) return;
+      const reading = ++selection;
+      pending = null;
+      confirm.hidden = true;
+      showStatus('Reading save…');
+      try {
+        const saved = decodeSave(await file.text());
+        if (reading !== selection || !dialog.open) return;
+        if (!saved) {
+          showStatus('This file is not a compatible Little Village save.');
+          return;
+        }
+        pending = saved;
+        showStatus(`Replace this village with the save from “${file.name}”?`);
+        confirm.hidden = false;
+      } catch {
+        if (reading === selection && dialog.open) showStatus('Could not read the save file.');
+      }
+    };
+    confirm.onclick = () => {
+      if (!pending) return;
+      if (!this.autosave.save(pending, true)) {
+        showStatus('Could not save the imported village in this browser. Your current village is still open.');
+        return;
+      }
+      this.restoreVillage(pending);
+      this.saveElapsed = 0;
+      this.showSaveWarning();
+      dialog.close();
+    };
+  }
+
+  private currentSave(): SavedGame {
+    return { world: this.world, paused: this.paused, view: { zoom: this.userZoom, pan: this.pan } };
+  }
+
   private saveGame(replace = false) {
-    this.autosave.save({ world: this.world, paused: this.paused, view: { zoom: this.userZoom, pan: this.pan } }, replace);
+    this.autosave.save(this.currentSave(), replace);
     this.saveElapsed = 0;
     this.showSaveWarning();
   }
@@ -353,16 +424,27 @@ export class VillageScene extends Phaser.Scene {
   }
 
   private reset() {
-    this.world = createWorld({ villageLife: true }); this.selected = null;
+    this.restoreVillage({ world: createWorld({ villageLife: true }), paused: false, view: { zoom: 1, pan: { x: 0, y: 0 } } });
+    this.saveGame(true);
+  }
+
+  private restoreVillage(saved: SavedGame) {
+    this.world = saved.world;
+    this.selected = null;
+    this.drag = null;
+    this.hover = null;
     this.drawTerrain();
     for (const images of this.people) for (const object of Object.values(images)) object.destroy();
     this.people = [];
     for (const map of [this.buildings, this.badges, this.progress]) { for (const object of map.values()) object.destroy(); map.clear(); }
-    this.setBuildMode(null); this.userZoom = 1; this.pan = { x: 0, y: 0 }; this.fitCamera();
-    this.paused = false;
+    this.setBuildMode(null);
+    this.userZoom = saved.view.zoom;
+    this.pan = saved.view.pan;
+    this.paused = saved.paused;
+    this.fitCamera();
+    this.syncBuildings();
     this.syncPauseButton();
     this.updateUI();
-    this.saveGame(true);
   }
 
   private updateUI() {
@@ -409,7 +491,7 @@ export class VillageScene extends Phaser.Scene {
   }
 
   update(_time: number, delta: number) {
-    if (!this.paused && !$<HTMLDialogElement>('restart-dialog').open && !$<HTMLDialogElement>('remove-dialog').open) advance(this.world, Math.min(delta / 1000, .1));
+    if (!this.paused && !document.querySelector('dialog[open]')) advance(this.world, Math.min(delta / 1000, .1));
     this.syncBuildings();
     for (const tree of this.world.trees) {
       this.trunks.get(tree.id)!.setTexture(tree.regrow > 0 ? 'stump' : 'tree-trunk');
@@ -502,7 +584,7 @@ export class VillageScene extends Phaser.Scene {
       image.setVisible(cropEnd>cropStart && ['arriving','stopped','departing'].includes(train.phase)).setPosition(p.x,p.y).setDepth(p.y+2);
     });
     this.saveElapsed += delta;
-    if (this.saveElapsed >= 5000 && !$<HTMLDialogElement>('restart-dialog').open && !$<HTMLDialogElement>('remove-dialog').open) this.saveGame();
+    if (this.saveElapsed >= 5000 && !document.querySelector('dialog[open]')) this.saveGame();
     this.uiElapsed += delta;
     if (this.uiElapsed > 100) { this.updateUI(); this.uiElapsed = 0; }
   }

@@ -19,6 +19,7 @@
         <button id="zoom-in" class="round-button" aria-label="Zoom in" title="Zoom in">+</button>
         <button id="fit" class="round-button" aria-label="Fit meadow in view" title="Fit meadow in view">⌖</button>
         <button id="pause" class="round-button" aria-label="Pause game" title="Pause">Ⅱ</button>
+        <button id="open-saves" class="round-button" aria-label="Save files" title="Save files">💾</button>
         <button id="restart" class="round-button" aria-label="Start a fresh meadow" title="Start a fresh meadow">↻</button>
       </div>
       <section class="village-needs" aria-label="Villager needs">
@@ -53,6 +54,20 @@
     </main>
     <dialog id="restart-dialog"><h2>A fresh little beginning?</h2><p>This will replace your saved village with a fresh meadow.</p><div class="dialog-actions"><button id="cancel-restart">Keep playing</button><button id="confirm-restart">Start fresh</button></div></dialog>
     <dialog id="remove-dialog" aria-labelledby="remove-title"><h2 id="remove-title"></h2><p id="remove-details"></p><form method="dialog" class="dialog-actions"><button value="cancel" autofocus>Keep it</button><button value="remove">Remove</button></form></dialog>
+    <dialog id="saves-dialog" aria-labelledby="saves-title">
+      <h2 id="saves-title">Save files</h2>
+      <p>Download a backup or open a saved village from another browser.</p>
+      <input id="save-file" type="file" accept=".json,application/json" hidden>
+      <p id="save-file-status" role="status" hidden></p>
+      <div class="dialog-actions save-actions">
+        <button id="export-save" type="button">Export save</button>
+        <button id="choose-save" type="button">Choose save file</button>
+      </div>
+      <form method="dialog" class="dialog-actions save-actions">
+        <button value="close" autofocus>Close</button>
+        <button id="confirm-import" type="button" hidden>Replace village</button>
+      </form>
+    </dialog>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

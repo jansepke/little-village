@@ -256,3 +256,5 @@ dialog p {
   .build-card { gap:2px; padding-block:3px; }
   .hut-icon { width:27px; height:27px; }
 }
+
+.save-actions { flex-wrap:wrap; }

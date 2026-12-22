@@ -140,6 +140,10 @@ export function decodeSave(raw: string): SavedGame | null {
   } catch { return null; }
 }
 
+export function encodeSave(state: SavedGame): string {
+  return JSON.stringify({ version: SAVE_VERSION, ...state });
+}
+
 export class LocalSave {
   warning: string | null = null;
   private blocked = false;
@@ -153,7 +157,7 @@ export class LocalSave {
       if (!saved) {
         // Preserve damaged or newer-version data until the player chooses Start fresh.
         this.blocked = true;
-        this.warning = 'Saved village could not be loaded. Start fresh to replace it.';
+        this.warning = 'Saved village could not be loaded. Import a save or start fresh to replace it.';
       }
       return saved;
     } catch {
@@ -165,7 +169,7 @@ export class LocalSave {
   save(state: SavedGame, replace = false): boolean {
     if (this.blocked && !replace) return false;
     try {
-      this.storage().setItem(SAVE_KEY, JSON.stringify({ version: SAVE_VERSION, ...state }));
+      this.storage().setItem(SAVE_KEY, encodeSave(state));
       this.blocked = false;
       this.warning = null;
       return true;

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { LocalSave, SAVE_KEY, SAVE_VERSION, decodeSave, type SavedGame } from './save';
+import { LocalSave, SAVE_KEY, SAVE_VERSION, decodeSave, encodeSave, type SavedGame } from './save';
 import { activeWorkers, advance, createWorld, placeBuilding, type World } from './simulation';
 
 class MemoryStorage {
@@ -111,4 +111,26 @@ test('confirmed Start fresh replaces even an unreadable save and restores as an 
   assert.equal(saves.warning, null);
   assert.deepEqual(new LocalSave(() => storage).load(), fresh);
   assert.equal(decodeSave(storage.getItem(SAVE_KEY)!)!.world.buildings.length, 0);
+});
+
+test('a portable save replaces another browser’s village only on a successful write', () => {
+  const storage = new MemoryStorage();
+  const destination = new LocalSave(() => storage);
+  assert.ok(destination.save(snapshot()));
+  const original = storage.getItem(SAVE_KEY);
+
+  const world = village();
+  advance(world, 65);
+  const exported = snapshot(world);
+  const imported = decodeSave(encodeSave(exported));
+  assert.deepEqual(imported, exported);
+  assert.ok(imported);
+
+  storage.failWrites = true;
+  assert.equal(destination.save(imported, true), false);
+  assert.equal(storage.getItem(SAVE_KEY), original);
+
+  storage.failWrites = false;
+  assert.ok(destination.save(imported, true));
+  assert.deepEqual(destination.load(), exported);
 });

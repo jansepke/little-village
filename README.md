@@ -62,7 +62,7 @@ The game automatically saves to this browser's local storage every five seconds,
 
 Older saves gain a lake on upgrade. The game places it on free terrain while preserving active paths. If no suitable spot exists, it adds land beyond the far edges and shifts the existing village and routes together, keeping the station on the same railway edge.
 
-**Start fresh** replaces the saved village after confirmation. There are no export/import controls. Clearing browser site data removes the save. If storage is unavailable, a notice appears and play can continue. Unreadable or incompatible saves are preserved until Start fresh is confirmed. Building relocation is not implemented yet.
+**Start fresh** replaces the saved village after confirmation. Open **Save files** (💾) in the map controls to export a JSON backup. To transfer or restore it, choose the file and confirm **Replace village**. This also accepts compatible saves copied directly from browser storage. Clearing browser site data removes the save. If storage is unavailable, a notice appears and play can continue. Unreadable or incompatible saves are preserved until Start fresh is confirmed. Building relocation is not implemented yet.
 
 ## Checks
 
