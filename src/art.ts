@@ -93,7 +93,13 @@ function drawGableRoof(c: Brush, options: RoofOptions) {
   const ridgeBack = point(a,.5,rise), ridgeFront = point(b,.5,rise);
   const nearBack = point(a,-dv,eaveZ), nearFront = point(b,-dv,eaveZ);
   const farBack = point(a,1+dv,eaveZ), farFront = point(b,1+dv,eaveZ);
-  roofSurface(c,[ridgeBack,ridgeFront,farFront,farBack],palette.dark,palette,material);
+  // The far slope faces the camera only on a shallow roof. For steeper roofs
+  // its projected winding flips, so only its front fascia should be visible.
+  const ridgeX = ridgeFront[0] - ridgeBack[0], ridgeY = ridgeFront[1] - ridgeBack[1];
+  const farX = farFront[0] - ridgeFront[0], farY = farFront[1] - ridgeFront[1];
+  if (ridgeX * farY - ridgeY * farX < 0) {
+    roofSurface(c,[ridgeBack,ridgeFront,farFront,farBack],palette.dark,palette,material);
+  }
   roofSurface(c,[ridgeBack,ridgeFront,nearFront,nearBack],palette.light,palette,material);
   // Both planes share an extended ridge and end in solid, closed fascia boards.
   roofFascia(c,nearBack,nearFront,palette);
@@ -201,20 +207,31 @@ export function makeArt(scene: Phaser.Scene) {
       oval(c,x+7,y-3,1,1,'#433c35');
     }
   });
-  for (const kind of ['shepherd-house','clothier']) texture(kind, c => {
-    const workshop = kind === 'clothier';
+  texture('shepherd-house', c => {
+    shape(c, [[90,134],[122,150],[90,166],[58,150]], '#c7ae7d', '#a08861');
+    const walls: RoofOptions['walls'] = [[64,124],[86,135],[109,123]];
+    shape(c, [[64,124],[86,135],[86,155],[64,144]], '#c7a87a', '#8a694b');
+    shape(c, [[86,135],[109,123],[109,143],[86,155]], '#ad8d61', '#8a694b');
+    shape(c, [[69,130],[82,136.5],[82,153],[69,146.5]], '#695744', '#80654f', 1);
+    line(c, [[88,145],[108,135]], '#90734f', 1.3);
+    drawShedRoof(c, { walls, rise: 6, palette: ROOFS.green, material: 'boards',
+      gableFill: '#ad8d61', wallOutline: '#8a694b' });
+    shape(c, [[89,151],[103,144],[116,151],[103,159]], '#b78c5c', '#80654f', 1);
+    for (const [x,y] of [[95,151],[102,153],[109,150]]) {
+      oval(c,x,y,5,4,'#e1ceb0');
+      oval(c,x-1,y-1.6,4,3.2,'#fff4dd');
+    }
+  });
+  texture('clothier', c => {
     shape(c, [[90,134],[122,150],[90,166],[58,150]], '#c7ae7d', '#a08861');
     shape(c, [[62,117],[90,131],[90,164],[62,150]], '#efdbb4', '#957951');
     shape(c, [[90,131],[118,117],[118,150],[90,164]], '#d7bd92', '#957951');
     drawGableRoof(c, { walls: [[62,117],[90,131],[118,117]], rise: 25,
-      palette: workshop ? ROOFS.mauve : ROOFS.green, material: 'shingles',
-      gableFill: '#efdbb4', wallOutline: '#957951' });
+      palette: ROOFS.mauve, material: 'shingles', gableFill: '#efdbb4', wallOutline: '#957951' });
     shape(c, [[70,134],[83,140],[83,159],[70,153]], '#9b745c', '#80654f');
-    if (workshop) {
-      line(c, [[96,130],[115,121]], '#80654f', 2);
-      shape(c, [[100,128],[112,122],[112,142],[100,148]], '#6d99aa', '#577a86', 1);
-      line(c, [[102,137],[110,133]], '#a6c6d0', 2);
-    } else for (let i=0;i<3;i++) oval(c,99+i*5,148-i*2,4,3.8,'#f4ebd0');
+    line(c, [[96,130],[115,121]], '#80654f', 2);
+    shape(c, [[100,128],[112,122],[112,142],[100,148]], '#6d99aa', '#577a86', 1);
+    line(c, [[102,137],[110,133]], '#a6c6d0', 2);
   });
   texture('wool-cargo', c => {
     oval(c,15,17,11,8,'#d7c8aa');
@@ -279,13 +296,19 @@ export function makeArt(scene: Phaser.Scene) {
   });
   texture('quarry', c => {
     shape(c, [[90, 134], [122, 150], [90, 166], [58, 150]], '#b8b8a2', '#8d9685', 1);
-    shape(c, [[63, 144], [69, 122], [89, 114], [105, 125], [116, 145], [91, 156]], '#aebbad', '#748a7f');
-    shape(c, [[63, 144], [89, 132], [89, 114], [69, 122]], '#c5cec0', '#899b8b');
-    shape(c, [[89, 132], [105, 125], [116, 145], [91, 156]], '#94a89a', '#748a7f');
-    line(c, [[74, 133], [86, 127], [90, 128]], '#e0e3cf', 2);
-    for (const [x,y] of [[78,151],[92,158],[105,151]]) shape(c, [[x-5,y],[x-3,y-6],[x+3,y-7],[x+6,y-1],[x+1,y+3]], '#d5d9c8', '#899b8b', 1);
-    line(c, [[107, 139], [114, 121]], '#a17c4c', 3);
-    line(c, [[108, 119], [114, 121], [119, 128]], '#657c76', 3);
+    // A low stone store leaves room in front for the quarry's tools and stock.
+    const walls: RoofOptions['walls'] = [[65,123],[85,133],[107,122]];
+    shape(c, [[65,123],[85,133],[85,154],[65,144]], '#c5cec0', '#748a7f');
+    shape(c, [[85,133],[107,122],[107,143],[85,154]], '#a4b4a7', '#748a7f');
+    drawShedRoof(c, { walls, rise: 6, palette: ROOFS.station,
+      material: 'boards', gableFill: '#a4b4a7', wallOutline: '#748a7f' });
+    shape(c, [[70,130],[79,134.5],[79,151],[70,146.5]], '#716250', '#625a49', 1);
+    line(c, [[86,143],[106,133]], '#84998c', 1);
+    for (const [x,y] of [[91,157],[100,152],[109,153]]) {
+      shape(c, [[x-5,y],[x-3,y-6],[x+3,y-7],[x+6,y-1],[x+1,y+3]], '#d5d9c8', '#899b8b', 1);
+    }
+    line(c, [[108, 146], [114, 128]], '#a17c4c', 2.5);
+    line(c, [[109, 127], [114, 128], [118, 134]], '#657c76', 2.5);
   });
   for (const ripe of [false, true]) texture(ripe ? 'orchard-ripe' : 'orchard-growing', c => {
     shape(c, [[90, 134], [122, 150], [90, 166], [58, 150]], '#b7c68c', '#8c9f6f', 1);

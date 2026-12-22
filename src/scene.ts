@@ -67,11 +67,17 @@ export class VillageScene extends Phaser.Scene {
     });
     this.input.on('wheel', (_pointer: Phaser.Input.Pointer, _objects: unknown, _dx: number, dy: number) => this.zoom(dy < 0 ? .12 : -.12));
     this.input.keyboard?.on('keydown-ESC', () => this.setBuildMode(null));
-    this.input.keyboard?.on('keydown-SPACE', (e: KeyboardEvent) => {
-      if (document.querySelector('dialog[open]')) return;
-      e.preventDefault();
-      this.togglePause();
-    });
+    const onPauseShortcut = (event: KeyboardEvent) => {
+      if (event.code !== 'Space' || event.defaultPrevented || event.isComposing
+        || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey
+        || document.querySelector('dialog[open]')) return;
+      const target = event.target;
+      if (target instanceof HTMLElement && (target.isContentEditable
+        || target.closest('input, textarea, select, [role="textbox"], button:focus-visible:not(#pause)'))) return;
+      event.preventDefault();
+      if (!event.repeat) this.togglePause();
+    };
+    window.addEventListener('keydown', onPauseShortcut);
     for (const kind of Object.keys(BUILDINGS) as BuildingKind[]) {
       $(kind === 'woodcutter' ? 'build-hut' : `build-${kind}`).onclick = () => this.setBuildMode(this.buildMode === kind ? null : kind);
     }
@@ -110,6 +116,7 @@ export class VillageScene extends Phaser.Scene {
     window.addEventListener('pagehide', onPageHide);
     document.addEventListener('visibilitychange', onVisibility);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      window.removeEventListener('keydown', onPauseShortcut);
       window.removeEventListener('pagehide', onPageHide);
       document.removeEventListener('visibilitychange', onVisibility);
     });
@@ -405,6 +412,7 @@ export class VillageScene extends Phaser.Scene {
   private syncPauseButton() {
     $('pause').textContent = this.paused ? '▷' : 'Ⅱ';
     $('pause').setAttribute('aria-label', this.paused ? 'Resume game' : 'Pause game');
+    $('pause').title = this.paused ? 'Resume (Space)' : 'Pause (Space)';
     $('pause').setAttribute('aria-pressed', String(this.paused));
   }
 
