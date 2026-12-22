@@ -84,25 +84,10 @@ export class VillageScene extends Phaser.Scene {
     $('restart').onclick = () => { if (dialog.open) return; dialog.showModal(); };
     $('cancel-restart').onclick = () => dialog.close();
     $('confirm-restart').onclick = () => { dialog.close(); this.reset(); };
-    const removeDialog = $<HTMLDialogElement>('remove-dialog');
-    let pendingRemoval: number | null = null;
     $('remove-building').onclick = () => {
-      const building = this.world.buildings.find(b => b.id === this.selected);
-      if (!building || this.buildMode || removeDialog.open) return;
-      pendingRemoval = building.id;
-      const name = BUILDINGS[building.kind].name.toLowerCase();
-      $('remove-title').textContent = building.built ? `Remove this ${name}?` : `Cancel this ${name} site?`;
-      $('remove-details').textContent = !building.built ? 'Delivered supplies will go back into storage as space opens up.'
-        : housingCapacity(building.kind) ? 'Residents will look for another home. Materials and stored goods in this building will be lost.'
-        : 'Materials and stored goods in this building will be lost.';
-      removeDialog.returnValue = 'cancel';
-      removeDialog.showModal();
-    };
-    removeDialog.addEventListener('close', () => {
+      const id = this.selected;
+      if (id === null || this.buildMode || !removeBuilding(this.world, id)) return;
       this.drag = null;
-      const id = pendingRemoval;
-      pendingRemoval = null;
-      if (removeDialog.returnValue !== 'remove' || id === null || !removeBuilding(this.world, id)) return;
       for (const map of [this.buildings, this.badges, this.progress]) {
         map.get(id)?.destroy();
         map.delete(id);
@@ -111,7 +96,7 @@ export class VillageScene extends Phaser.Scene {
       this.drawHighlight();
       this.updateUI();
       this.saveGame();
-    });
+    };
     dialog.addEventListener('close', () => { this.drag = null; });
     // Exposes only a read-only snapshot to the local browser console for inspection.
     Object.defineProperty(window, 'littleVillage', { configurable: true, value: { snapshot: () => structuredClone(this.world) } });
