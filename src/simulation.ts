@@ -100,7 +100,7 @@ export function createWorld(options: { villageLife?: boolean; size?: 9 | 19 } = 
     trees: trees.map(([x, y], id) => ({ id, tile: { x, y }, regrow: 0, reservedBy: null })),
     worker: newWorker(options.villageLife ? { x: 4, y: 9 } : { x: 4, y: 5 }),
   };
-  if (options.size !== 9) { expandMap(world); addRockyTerrain(world); if (world.villageLife) addLake(world, Math.random()); }
+  if (options.size !== 9) { expandMap(world); addRockyTerrain(world); if (world.villageLife) addLakes(world, Math.random()); }
   if (options.villageLife) world.worker.position = { x: world.station.x, y: world.size };
   return world;
 }
@@ -124,41 +124,64 @@ export function walkableEdge(world: World, a: Point, b: Point): boolean {
 const neighbours = ({x,y}: Point) => [{x:x+1,y}, {x:x-1,y}, {x,y:y+1}, {x,y:y-1}];
 const pointKey = ({x,y}: Point) => `${x},${y}`;
 
-export function addLake(world: World, variation = 0) {
-  if (world.lakes.length) return;
+const lakeShapes = [
+  [[0,0],[1,0],[2,0],[0,1],[1,1]],
+  [[0,0],[1,0],[0,1],[1,1]],
+  [[0,0],[1,0]],
+  [[0,0]],
+];
+
+// Old saves contain one connected lake or no water at all.
+export function addLakes(world: World, variation = 0) {
+  const anchors = [{x:4,y:8}, {x:12,y:14}, {x:13,y:4}];
   const routes = allWorkers(world).map(worker => [worker.position, ...worker.route]);
   const candidates: Point[] = [];
-  for (let x=1; x<world.size-2; x++) for (let y=1; y<world.size-2; y++) candidates.push({x,y});
-  // Start away from the station and leave the opening building area open.
-  candidates.sort((a,b) => Math.abs(a.x-4)+Math.abs(a.y-8)-Math.abs(b.x-4)-Math.abs(b.y-8));
-  const preferred = candidates.splice(0, Math.min(7,candidates.length));
-  const shift = Math.floor(variation * preferred.length);
-  candidates.unshift(...preferred.slice(shift), ...preferred.slice(0,shift));
-  for (const shape of [[[0,0],[1,0],[2,0],[0,1],[1,1]], [[0,0],[1,0]], [[0,0]]]) {
-    for (const origin of candidates) {
-      const tiles = shape.map(([x,y]) => ({x:origin.x+x,y:origin.y+y}));
-      if (!tiles.every(tile => isEmpty(world,tile))) continue;
-      if (!tiles.some(tile => neighbours(tile).some(bank => isEmpty(world,bank) && !tiles.some(t => same(t,bank))))) continue;
-      world.lakes = tiles;
-      if (routes.every(route => route.every((point,i) => i
-        ? walkableEdge(world,route[i-1],point)
-        : !Number.isInteger(point.x) || !Number.isInteger(point.y) || neighbours(point).some(next => walkableEdge(world,point,next))))) return;
-      world.lakes = [];
+  for (let x=1; x<world.size-1; x++) for (let y=1; y<world.size-1; y++) candidates.push({x,y});
+  let lakeCount = world.lakes.length ? 1 : 0;
+  for (; lakeCount < anchors.length; lakeCount++) {
+    const anchor = anchors[lakeCount];
+    const ordered = [...candidates].sort((a,b) => distance(a,anchor)-distance(b,anchor));
+    const nearby = ordered.splice(0,7);
+    const shift = Math.floor(variation * nearby.length);
+    ordered.unshift(...nearby.slice(shift), ...nearby.slice(0,shift));
+    const existing = world.lakes;
+    let placed = false;
+    for (const shape of lakeShapes) {
+      for (const origin of ordered) {
+        const tiles = shape.map(([x,y]) => ({x:origin.x+x,y:origin.y+y}));
+        if (!tiles.every(tile => tile.x < world.size-1 && tile.y < world.size-1 && isEmpty(world,tile)
+          && !existing.some(water => Math.abs(water.x-tile.x) <= 1 && Math.abs(water.y-tile.y) <= 1))) continue;
+        if (!tiles.some(tile => neighbours(tile).some(bank => isEmpty(world,bank) && !tiles.some(t => same(t,bank))))) continue;
+        world.lakes = [...existing,...tiles];
+        placed = routes.every(route => route.every((point,i) => i
+          ? walkableEdge(world,route[i-1],point)
+          : !Number.isInteger(point.x) || !Number.isInteger(point.y) || neighbours(point).some(next => walkableEdge(world,point,next))));
+        if (placed) break;
+        world.lakes = existing;
+      }
+      if (placed) break;
     }
+    if (!placed) break;
   }
+  if (lakeCount === anchors.length) return;
 
-  // Add countryside behind the village. Translate equally on both axes to keep
-  // the old tiles, river-free walking routes and station aligned with the railway.
+  // Add countryside behind the village so the old railway edges stay aligned.
   const extra = 4;
   const translate = (point: Point) => ({x:point.x+extra,y:point.y+extra});
   world.size += extra;
   world.station = translate(world.station);
+  world.lakes = world.lakes.map(translate);
   for (const item of [...world.buildings,...world.trees,...world.mountains]) item.tile = translate(item.tile);
   for (const worker of allWorkers(world)) {
     worker.position = translate(worker.position);
     worker.route = worker.route.map(translate);
   }
-  world.lakes = [{x:1,y:1},{x:2,y:1},{x:1,y:2},{x:2,y:2}];
+  for (const job of [...world.queue, ...allWorkers(world).flatMap(worker => worker.job ? [worker.job] : [])]) {
+    if (job.shore) job.shore = translate(job.shore);
+  }
+  for (let i=0; i<anchors.length-lakeCount; i++) {
+    for (const x of [1,2]) for (const y of [1+i*3,2+i*3]) world.lakes.push({x,y});
+  }
 }
 
 function landRoute(world: World, from: Point, to: Point): Point[] {

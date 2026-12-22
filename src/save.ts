@@ -1,7 +1,7 @@
-import { housingCapacity, BUILDINGS, addLake, addRockyTerrain, expandMap, trainArrivalSeconds, trainDepartureSeconds, RULES, type World, type Job, type Worker } from './simulation';
+import { housingCapacity, BUILDINGS, addLakes, addRockyTerrain, expandMap, trainArrivalSeconds, trainDepartureSeconds, RULES, type World, type Job, type Worker } from './simulation';
 
 export const SAVE_KEY = 'little-village.autosave';
-export const SAVE_VERSION = 5;
+export const SAVE_VERSION = 6;
 export interface SavedGame {
   world: World;
   paused: boolean;
@@ -18,7 +18,7 @@ const phases = ['idle', 'walking-home', 'resting', 'leaving-home', 'to-site', 'b
 
 /** Validate both shape and references before the renderer or simulation sees a save. */
 function validWorld(value: unknown): value is World {
-  if (!record(value) || ![9, 13, 19, 23].includes(value.size) || value.villageLife !== true || !integer(value.nextId)) return false;
+  if (!record(value) || ![9, 13, 17, 19, 23, 27].includes(value.size) || value.villageLife !== true || !integer(value.nextId)) return false;
   const w = value;
   if (!['time', 'delivered', 'harvestedWheat', 'bakedBread', 'deliveredBread', 'eatenBread', 'minedStone', 'pickedApples', 'pressedJuice', 'drunkJuice'].every(k => positive(w[k]))) return false;
   if (!Array.isArray(w.buildings) || w.buildings.length > w.size * w.size || !Array.isArray(w.trees) || w.trees.length > w.size * w.size
@@ -26,7 +26,7 @@ function validWorld(value: unknown): value is World {
   if (w.salvage !== undefined && (!record(w.salvage) || !Object.entries(w.salvage).every(([key, amount]) => ['wood','stone','wheat','bread','apples','juice','fish','wool'].includes(key) && integer(amount)))) return false;
   const point = (p: unknown, tile = false): boolean => record(p) && positive(p.x) && positive(p.y)
     && p.x <= (tile ? w.size - 1 : w.size) && p.y <= (tile ? w.size - 1 : w.size) && (tile ? Number.isInteger(p.x) && Number.isInteger(p.y) : Number.isInteger(p.x) || Number.isInteger(p.y));
-  if (!Array.isArray(w.lakes) || w.lakes.length > 5 || !w.lakes.every(tile => point(tile,true))) return false;
+  if (!Array.isArray(w.lakes) || w.lakes.length > 15 || !w.lakes.every(tile => point(tile,true))) return false;
   if (!point(w.station, true) || !Array.isArray(w.mountains) || w.mountains.length > w.size*w.size || !w.mountains.every(m => record(m) && integer(m.id) && point(m.tile,true) && integer(m.variant) && m.variant < 3)) return false;
   if (!w.buildings.every(b => record(b) && integer(b.id) && point(b.tile, true) && Object.hasOwn(BUILDINGS, b.kind)
     && typeof b.built === 'boolean' && positive(b.progress) && b.progress <= 1
@@ -120,20 +120,19 @@ export function decodeSave(raw: string): SavedGame | null {
       }
       data.version = 3;
     }
-    if (data.version === 3) {
+    if ([3,4,5].includes(data.version)) {
       const w = data.world;
       if (!validWorld(w)) return null;
       const previousSize = w.size;
       const arrival = trainArrivalSeconds(w), departure = trainDepartureSeconds(w);
-      addLake(w);
+      addLakes(w);
       if (w.size !== previousSize) {
         view.pan.y += 22 * (w.size - previousSize);
         if (w.train.phase === 'arriving') w.train.elapsed *= trainArrivalSeconds(w) / arrival;
         if (w.train.phase === 'departing') w.train.elapsed *= trainDepartureSeconds(w) / departure;
       }
-      data.version = 4;
+      data.version = SAVE_VERSION;
     }
-    if (data.version === 4) data.version = SAVE_VERSION;
     if (data.version !== SAVE_VERSION || !validWorld(data.world) || typeof data.paused !== 'boolean') return null;
     if (view.zoom < .7 || view.zoom > 4.5) return null;
     return { world: data.world, paused: data.paused, view: { zoom: view.zoom, pan: { x: view.pan.x, y: view.pan.y } } };

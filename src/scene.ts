@@ -231,6 +231,31 @@ export class VillageScene extends Phaser.Scene {
 
   private drawMeadow() {
     const g = this.terrain, n = this.world.size;
+    const groundPalettes = {
+      grass: [0xb8ce8d, 0xb5ca89, 0xbacf91, 0xb7cd8b],
+      meadow: [0xa8c480, 0xaac583, 0xa6c17e, 0xacc785],
+      sand: [0xe3ce98, 0xdfc991, 0xe7d19d, 0xe0cb95],
+      gravel: [0xc1bcb0, 0xbcb8aa, 0xc5c0b3, 0xbfb9ac],
+    };
+    const gravelPatches = [
+      [.17, .24, .08, .055],
+      [.24, .63, .075, .09],
+      [.44, .42, .065, .075],
+      [.54, .82, .09, .055],
+      [.69, .58, .08, .065],
+      [.83, .36, .07, .08],
+      [.87, .78, .06, .07],
+    ];
+    const groundAt = (x: number, y: number) => {
+      const bank = this.world.lakes.some(tile => Math.abs(tile.x - x) + Math.abs(tile.y - y) === 1);
+      const sandPatch = Math.hypot((x / n - .72) / .16, (y / n - .17) / .12);
+      const meadow = Math.sin(x * .45 + y * .21) + Math.cos(y * .66 - x * .14);
+      const fringe = ((x * 7 + y * 13) % 9) / 40;
+      if (bank || sandPatch < 1 - fringe) return 'sand';
+      if (gravelPatches.some(([cx, cy, rx, ry]) =>
+        Math.hypot((x / n - cx) / rx, (y / n - cy) / ry) < 1 - fringe)) return 'gravel';
+      return meadow > .6 ? 'meadow' : 'grass';
+    };
     const diamond = [project({ x: 0, y: 0 }), project({ x: n, y: 0 }), project({ x: n, y: n }), project({ x: 0, y: n })];
     g.fillStyle(0x587244, .10); g.fillEllipse(0, n * TH / 2 + 35, n * TW + 90, n * TH + 35);
     const left = diamond[3], bottom = diamond[2], right = diamond[1];
@@ -246,12 +271,23 @@ export class VillageScene extends Phaser.Scene {
         g.lineBetween(centre.x+2, centre.y+7, centre.x+15, centre.y+7);
         continue;
       }
-      const colours = [0xb8ce8d, 0xb2c987, 0xbacf91, 0xb5cc89];
+      const ground = groundAt(x, y);
+      const colours = groundPalettes[ground];
       g.fillStyle(colours[(x * 3 + y * 7) % colours.length]); g.fillPoints(corners, true);
-      // Tiny deterministic tufts and wildflowers: no external artwork or fonts.
+      // Ground marks are deterministic and stay inside their tile.
       for (let i = 0; i < 4; i++) {
         const p = project({ x: x + .22 + ((x * 13 + y * 7 + i * 19) % 57) / 100, y: y + .22 + ((x * 3 + y * 17 + i * 11) % 57) / 100 });
-        g.lineStyle(1, 0x8faa69, .45); g.lineBetween(p.x - 2, p.y + 2, p.x, p.y - 2); g.lineBetween(p.x, p.y + 2, p.x + 3, p.y - 1);
+        if (ground === 'gravel') {
+          g.fillStyle(i % 2 ? 0x8e8d83 : 0xe2ddd0, .8);
+          g.fillEllipse(p.x, p.y, 3 + i, 2 + i * .4);
+        } else if (ground === 'sand') {
+          g.lineStyle(1.3, i % 2 ? 0xf3e3bb : 0xbda270, .65);
+          g.lineBetween(p.x - 3, p.y, p.x + 3, p.y + 1);
+        } else {
+          g.lineStyle(1, ground === 'meadow' ? 0x789755 : 0x8faa69, .5);
+          g.lineBetween(p.x - 2, p.y + 2, p.x, p.y - 2);
+          g.lineBetween(p.x, p.y + 2, p.x + 3, p.y - 1);
+        }
       }
     }
     // Each shared tile edge is drawn just once. Buildings never cover this lattice.

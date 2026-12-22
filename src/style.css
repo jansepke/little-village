@@ -87,11 +87,14 @@ canvas { display:block; }
 
 .building-menu {
   --columns:1;
+  /* Scale with the playable window in both directions so short windows stay compact. */
+  --building-icon-size:clamp(36px, min(2.4vw, 4.2dvh), 64px);
+  --building-card-width:clamp(87px, min(5.5vw, 9.5dvh), 144px);
   position:absolute;
   top:var(--tray-top);
   left:var(--hud-inset);
   display:grid;
-  grid-template-columns:repeat(var(--columns), 87px);
+  grid-template-columns:repeat(var(--columns), var(--building-card-width));
   gap:7px;
   max-height:calc(100% - var(--tray-top) - 62px);
   overflow:auto;
@@ -135,15 +138,16 @@ canvas { display:block; }
 .hut-icon {
   display:grid;
   place-items:center;
-  width:36px;
-  height:36px;
+  width:var(--building-icon-size);
+  height:var(--building-icon-size);
+  font-size:clamp(16px, calc(var(--building-icon-size) * .66), 40px);
   background:#eef1d9;
   border-radius:9px;
 }
 
 .hut-icon svg { width:100%; height:100%; }
-.build-card strong { display:block; font-size:13px; font-weight:500; }
-.build-card small { display:block; min-height:1.3em; font:11px system-ui,sans-serif; color:#718166; }
+.build-card strong { display:block; font-size:clamp(13px, min(.72vw, 1.25dvh), 19px); font-weight:500; }
+.build-card small { display:block; min-height:1.3em; font:clamp(11px, min(.57vw, 1dvh), 15px) system-ui,sans-serif; color:#718166; }
 .plus-badge { display:none; }
 .house-icon { background:#e5ede8; }
 .farm-icon { background:#f0e8c5; }
@@ -151,7 +155,7 @@ canvas { display:block; }
 .quarry-icon { background:#e4e9dc; }
 .orchard-icon { background:#edf0d3; }
 .press-icon { background:#f1e3c1; }
-.garden-icon { background:#e8edd4; font-size:24px; }
+.garden-icon { background:#e8edd4; }
 
 dialog {
   background:#fffdf1;
@@ -249,12 +253,12 @@ dialog p {
   .building-menu { grid-template-columns:repeat(var(--columns), 67px); gap:5px; }
   .build-card strong { font-size:11px; }
   .build-card small { font-size:10px; }
-  .hut-icon { width:30px; height:30px; }
+  .building-menu { --building-icon-size:30px; }
 }
 
 @media (max-height: 510px) {
   .build-card { gap:2px; padding-block:3px; }
-  .hut-icon { width:27px; height:27px; }
+  .building-menu { --building-icon-size:27px; }
 }
 
 .save-actions { flex-wrap:wrap; }

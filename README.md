@@ -60,7 +60,7 @@ Open the local address printed by Vite. Dependencies and artwork are bundled loc
 
 The game automatically saves to this browser's local storage every five seconds, after building placement or pause changes, and when the page is hidden or closed. Opening it again at the same address restores the village, ongoing work, inventories, needs, train, camera position and pause state. Time does not advance while the game is closed. Earlier 9 × 9 saves automatically expand in place, preserving residents, inventories, jobs and in-flight deliveries.
 
-Older saves gain a lake on upgrade. The game places it on free terrain while preserving active paths. If no suitable spot exists, it adds land beyond the far edges and shifts the existing village and routes together, keeping the station on the same railway edge.
+Meadows have three separate lakes. Older saves keep their original lake and gain the others on free terrain without blocking active paths. If there is too little space, the map grows at the far edges and shifts the village, water and routes together, keeping the station aligned with the railway.
 
 **Start fresh** replaces the saved village after confirmation. Open **Save files** (💾) in the map controls to export a JSON backup. To transfer or restore it, choose the file and confirm **Replace village**. This also accepts compatible saves copied directly from browser storage. Clearing browser site data removes the save. If storage is unavailable, a notice appears and play can continue. Unreadable or incompatible saves are preserved until Start fresh is confirmed. Building relocation is not implemented yet.
 

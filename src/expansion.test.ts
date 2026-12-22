@@ -400,7 +400,7 @@ test('removing a home releases resting residents and lets them settle elsewhere'
   until(world, () => needs(world).homes === 2);
 });
 
-test('a version-three save on a full map gains a lake while retaining its village and railway', () => {
+test('a version-three save on a full map gains three lakes while retaining its village and railway', () => {
   const world = createWorld({ villageLife: true });
   world.lakes = [];
   for (let x=0;x<world.size;x++) for (let y=0;y<world.size;y++) {
@@ -416,7 +416,7 @@ test('a version-three save on a full map gains a lake while retaining its villag
   assert.deepEqual(expanded.station,{x:world.station.x+4,y:world.station.y+4});
   assert.equal(expanded.buildings.length,world.buildings.length);
   assert.deepEqual(expanded.buildings.map(b=>b.tile),world.buildings.map(b=>({x:b.tile.x+4,y:b.tile.y+4})));
-  assert.equal(expanded.lakes.length,4);
+  assert.equal(expanded.lakes.length,12);
   assert.ok(expanded.lakes.every(tile=>!isEmpty(expanded,tile)));
   assert.deepEqual(decodeSave(encoded(expanded))!.world,expanded);
 });
@@ -550,6 +550,50 @@ test('version-four saves retain lakes and housing when clothing fields are added
   const world=juiceVillage();
   const old=JSON.parse(encoded(world));
   old.version=4;
+  old.world.lakes = world.lakes.slice(0,5);
   for (const b of old.world.buildings) for (const key of ['wool','reservedWool','clothes','reservedClothes']) delete b[key];
-  assert.deepEqual(decodeSave(JSON.stringify(old))!.world,world);
+  const restored = decodeSave(JSON.stringify(old))!.world;
+  assert.deepEqual(restored.lakes.slice(0,5),old.world.lakes);
+  assert.deepEqual({...restored,lakes:world.lakes},world);
+});
+
+test('a crowded version-five village keeps its fishing spot and gains two separate lakes', () => {
+  const world = createWorld({ villageLife: true });
+  world.lakes = [{x:4,y:8}, {x:5,y:8}];
+  until(world, () => world.train.trips === 1);
+  const hut = placeBuilding(world, {x:6,y:8}, 'fishing-hut')!;
+  Object.assign(hut, {built:true, progress:1, materials:hut.cost});
+  until(world, () => activeWorkers(world).some(worker => worker.phase === 'fishing'));
+  const fisherIndex = allWorkers(world).findIndex(worker => worker.phase === 'fishing');
+  const shore = allWorkers(world)[fisherIndex].job!.shore!;
+  for (let x=0;x<world.size;x++) for (let y=0;y<world.size;y++) {
+    if (isEmpty(world,{x,y})) placeBuilding(world,{x,y},'house');
+  }
+
+  const old = JSON.parse(encoded(world));
+  old.version = 5;
+  const save = decodeSave(JSON.stringify(old));
+  assert.ok(save);
+  const upgraded = save.world;
+  assert.equal(upgraded.size, world.size+4);
+  const translate = ({x,y}:{x:number,y:number}) => ({x:x+4,y:y+4});
+  assert.deepEqual(upgraded.lakes.slice(0,world.lakes.length),world.lakes.map(translate));
+  assert.deepEqual(allWorkers(upgraded)[fisherIndex].job!.shore,translate(shore));
+  assert.equal(upgraded.buildings.length,world.buildings.length);
+
+  const groups = new Set(upgraded.lakes.map(tile => `${tile.x},${tile.y}`));
+  let lakes = 0;
+  while (groups.size) {
+    lakes++;
+    const pending = [groups.values().next().value!];
+    while (pending.length) {
+      const key = pending.pop()!;
+      if (!groups.delete(key)) continue;
+      const [x,y] = key.split(',').map(Number);
+      pending.push(`${x+1},${y}`,`${x-1},${y}`,`${x},${y+1}`,`${x},${y-1}`);
+    }
+  }
+  assert.equal(lakes,3);
+  assert.deepEqual(decodeSave(encoded(upgraded))!.world.lakes,upgraded.lakes);
+  until(upgraded, () => upgraded.buildings.find(b => b.id === hut.id)!.fish > 0);
 });
